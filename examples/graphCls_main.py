@@ -3,9 +3,9 @@ import sys
 sys.path.append("../../")
 import os
 
-import OpenPygDirected
-from OpenPygDirected.task.GraphCls import GraphCls
-from OpenPygDirected.config.Config import BaseConfig
+# import OpenPygDirected
+from task.GraphCls import GraphCls
+from config.Config import BaseConfig
 
 import json
 import ray
