@@ -11,7 +11,7 @@ from ray import train, tune
 # 根据你的实际项目结构，引入所需的基类和模块
 from ..config.Config import BaseConfig
 from .Task import BaseTask  # 注意：你给出的BaseTask可能在 .../task/BaseTask.py 文件中
-from ..dataset.DASBM_GraphCls.dataset import DASBMDataset  # 也可能是 from dataset import DASBMDataset
+from ..dataset.DASBM_GraphCls.dasbmdataset import DASBMDataset  # 也可能是 from dataset import DASBMDataset
 from ..nn import get_model as openpygdirected_get_model  
 # from torch_geometric.datasets import MalNetTiny
 from ..dataset.MalNetTiny.maldataset import MalNetTinyDataset

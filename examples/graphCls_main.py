@@ -3,9 +3,9 @@ import sys
 sys.path.append("../../")
 import os
 
-# import OpenPygDirected
-from task.GraphCls import GraphCls
-from config.Config import BaseConfig
+import OpenPygDirected # type: ignore
+from  OpenPygDirected.task.GraphCls import GraphCls
+from  OpenPygDirected.config.Config import BaseConfig
 
 import json
 import ray
@@ -125,7 +125,7 @@ if __name__ == "__main__":
     if config.task_param["launch_mode"] == 2:
         ray_tune(config)
     else:
-        task = GraphCls(config)
+        # task = GraphCls(config)
         if config.task_param["launch_mode"] == 1:
             task.runs_norm()
         elif config.task_param["launch_mode"] == 0:
