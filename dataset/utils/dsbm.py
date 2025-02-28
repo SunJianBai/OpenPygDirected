@@ -8,11 +8,11 @@ import os.path as osp
 import networkx as nx
 import scipy.sparse as sp
 
-from data.base_data import Graph
-from data.utils import file_exist
-from data.link_split import link_class_split
-from data.node_split import node_class_split
-from data.utils import pkl_read_file, edge_homophily, node_homophily, linkx_homophily, set_spectral_adjacency_reg_features
+from dataset.utils.base_data import Graph
+from dataset.utils.utils import file_exist
+from dataset.utils.link_split import link_class_split
+from dataset.utils.node_split import node_class_split
+from dataset.utils.utils import pkl_read_file, edge_homophily, node_homophily, linkx_homophily, set_spectral_adjacency_reg_features
 
 
 class DSBM():

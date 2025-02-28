@@ -1,6 +1,6 @@
 
 # 内部类相互之间都使用相对导入
-from .Task import BaseTask
+from .Basetask import BaseTask
 from ..config.Config import BaseConfig
 
 import os
@@ -22,12 +22,12 @@ class SemiSupNodeCls(BaseTask):
     每次在 `run(split_idx)` 中重新构造模型对象，实现参数的『重置』。
     """
 
-    def __init__(self, config_parameter: BaseConfig) -> None:
+    def __init__(self, dataset, config_parameter: BaseConfig) -> None:
         """
         参数说明：
             config_parameter: 基于 BaseConfig 的配置实例，包含 model_param, task_param, data_param 等。
         """
-        super().__init__(config_parameter)
+        super().__init__(dataset, config_parameter)
         self.device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
         # 定义损失函数和评价指标

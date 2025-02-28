@@ -4,11 +4,11 @@ import os.path as osp
 import pickle as pkl
 import pandas as pd
 
-from data.base_data import Graph
-from data.base_dataset import NodeDataset
-from data.link_split import link_class_split
+from dataset.utils.base_data import Graph
+from dataset.utils.base_dataset import NodeDataset
+from dataset.utils.link_split import link_class_split
 from ogb.nodeproppred import PygNodePropPredDataset
-from data.utils import pkl_read_file, remove_self_loops, to_undirected, edge_homophily, node_homophily, linkx_homophily, set_spectral_adjacency_reg_features
+from dataset.utils.utils import pkl_read_file, remove_self_loops, to_undirected, edge_homophily, node_homophily, linkx_homophily, set_spectral_adjacency_reg_features
 
 class OGB(NodeDataset):
     '''

@@ -12,11 +12,11 @@ import scipy.sparse as sp
 import torch
 from torch_sparse import coalesce
 
-from data.base_data import Graph
-from data.base_dataset import NodeDataset
-from data.link_split import link_class_split
-from data.node_split import node_class_split
-from data.utils import pkl_read_file, download_to, remove_self_loops, coomatrix_to_torch_tensor, edge_homophily, \
+from dataset.utils.base_data import Graph
+from dataset.utils.base_dataset import NodeDataset
+from dataset.utils.link_split import link_class_split
+from dataset.utils.node_split import node_class_split
+from dataset.utils.utils import pkl_read_file, download_to, remove_self_loops, coomatrix_to_torch_tensor, edge_homophily, \
     node_homophily, linkx_homophily, set_spectral_adjacency_reg_features
 
 import torch

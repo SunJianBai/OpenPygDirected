@@ -134,7 +134,8 @@ dgbenchmark/OpenPygDirected/nn/dagnn
 
 ## 数据集部分
 
-data只用来存放原始数据集，
-dataset负责数据集加载以及处理工作
+data只用来存放原始数据集，以及将原始数据集加载为统一图对象的函数
+dataset用来存放每个原始数据集对应的统一图对象，以及对统一图对象进行处理的函数
 添加login功能
+task的run函数是否包含太多工作，应当把初始化工作迁到task的init函数中
 demoflow展示理想化工作流

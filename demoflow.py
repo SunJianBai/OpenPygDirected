@@ -1,12 +1,12 @@
 import sys
 
-from data.load_data import load_directed_graph
+from dataset.utils.load_data import load_directed_graph
 sys.path.append("../../")
 import os
 
-import OpenPygDirected # type: ignore
-from  OpenPygDirected.task.GraphCls import GraphCls
-from  OpenPygDirected.config.Config import BaseConfig
+# import OpenPygDirected # type: ignore
+from  task.GraphCls import GraphCls
+from  config.Config import BaseConfig
 
 import json
 import ray
@@ -119,13 +119,13 @@ if __name__ == "__main__":
     config = BaseConfig(root_dir=current_dir)
     conf_file_name = "config_MalNetTiny_runs_graphcls.py"
     # "config_DASBM_runs_graphcls.py", "config_MalNetTiny_runs_graphcls.py", "config_MalNetTiny_tune_graphcls.py"
-    conf_file_relative_path = os.path.join("confdict", conf_file_name)
+    conf_file_relative_path = os.path.join("config","graphCls", conf_file_name)
     config.load_config_file(conf_file_relative_path)    
     #提前加载数据集，将数据集与任务加载分开
     data_config =config["data_param"]
-    dataset = load_directed_graph(logger, data_config, data_config["name"], data_config["root"], data_config["k"], data_config["node_split"], data_config["node_split_id"], data_config["edge_split"], data_config["edge_split_id"])
-
-    task = GraphCls(config)
+    dataset = load_directed_graph( data_config, data_config["dataset_name"], data_config["dataset_path"], data_config["dataset_name"], data_config["dataset_name"], data_config["dataset_name"], data_config["dataset_name"], data_config["dataset_name"])
+    
+    task = GraphCls(dataset,config)
     if config.task_param["launch_mode"] == 2:
         ray_tune(config)
     else:

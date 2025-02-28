@@ -10,7 +10,7 @@ class AcycViewData(Data):
     def __init__(self, src_data: Data = None, **kwargs):
         super().__init__(**kwargs)
         """
-        如果传入 src_data，则将其所有非私有属性拷贝到 MyData；
+        如果传入 src_data,则将其所有非私有属性拷贝到 MyData;
         然后你可以在这里做其他初始化，如对 subgraph_edge_index 做预处理等。
         """
         super().__init__(**kwargs)

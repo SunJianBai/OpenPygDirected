@@ -29,11 +29,11 @@ IndexType = Union[slice, Tensor, np.ndarray, Sequence]
 class BaseDataset:
     """
     对于内部存储的list[PYG.Data]的封装
-    对外提供直接用索引访问的接口，即dataset[i] = copy.copy(dataset.data[i]) 
+    对外提供直接用索引访问的接口,即dataset[i] = copy.copy(dataset.data[i]) 
     用浅拷贝的场景适用于多种不同模型堆叠起来后可能出现data.x = model1.forward(data.x)
-    data.x = model2.forward(data.x), 这样算完以后data.x这个指针会被修改，因为模型
-    前向传播的时候一般都要新创建一个tensor，让data.x指向新创建的tensor，用浅拷贝可以保证
-    原始dataset中的data.x指针不会被修改，便于下一个epoch的训练。
+    data.x = model2.forward(data.x), 这样算完以后data.x这个指针会被修改,因为模型
+    前向传播的时候一般都要新创建一个tensor,让data.x指向新创建的tensor,用浅拷贝可以保证
+    原始dataset中的data.x指针不会被修改,便于下一个epoch的训练。
     """
     def __init__(self, rootstr = None, data_list = None, **kwargs):
         self.root = rootstr
@@ -47,7 +47,7 @@ class BaseDataset:
 
 
     def init_from_file(self, rootstr):
-        """如果生成raw_graphs和processed_graphs的过程中需要额外参数，需要在子类中重写这个方法
+        """如果生成raw_graphs和processed_graphs的过程中需要额外参数,需要在子类中重写这个方法
 
         Args:
             rootstr (_type_): _description_

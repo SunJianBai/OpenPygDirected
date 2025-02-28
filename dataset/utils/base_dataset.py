@@ -1,7 +1,7 @@
 import os
 import os.path as osp
 
-from data.utils import file_exist
+from dataset.utils.utils import file_exist
 
 
 class NodeDataset:

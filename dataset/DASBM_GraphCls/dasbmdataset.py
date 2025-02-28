@@ -13,7 +13,7 @@ from torch_geometric.data import Data
 from torch_geometric.utils import degree
 import sys
 
-from ...data.BaseDataset import BaseDataset
+from data.BaseDataset import BaseDataset
 from .data_util import DASBMGen
 
 class DASBMDataset(BaseDataset):

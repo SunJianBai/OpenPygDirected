@@ -9,14 +9,14 @@ import ray
 from ray import train, tune
 
 # 根据你的实际项目结构，引入所需的基类和模块
-from ..config.Config import BaseConfig
-from .Task import BaseTask  # 注意：你给出的BaseTask可能在 .../task/BaseTask.py 文件中
-from ..dataset.DASBM_GraphCls.dasbmdataset import DASBMDataset  # 也可能是 from dataset import DASBMDataset
-from ..nn import get_model as openpygdirected_get_model  
+from config.Config import BaseConfig
+from task.Basetask import BaseTask  # 注意：你给出的BaseTask可能在 .../task/BaseTask.py 文件中
+from dataset.DASBM_GraphCls.dasbmdataset import DASBMDataset  # 也可能是 from dataset import DASBMDataset
+from nn import get_model as openpygdirected_get_model  
 # from torch_geometric.datasets import MalNetTiny
-from ..dataset.MalNetTiny.maldataset import MalNetTinyDataset
+from data.maldataset import MalNetTinyDataset
 
-from ..utils.deterministic import seed_everything
+from utils.deterministic import seed_everything
 # 这里的 report_epoch_wrapper 如果你要保留，可以从你已有的 utils 或其他脚本中导入
 # 或者你也可以在 run 函数里直接写打印/记录逻辑
 
@@ -87,12 +87,61 @@ class GraphCls(BaseTask):
     6. 日志输出或其他可视化记录
     7. (可选) 多次 run 的平均/方差 (runs_norm)
     """
-    def __init__(self, config_parameter: Union[BaseConfig,dict]) -> None:
-        super().__init__(config_parameter)
+    def __init__(self, dataset, config_parameter: Union[BaseConfig,dict]) -> None:
+        super().__init__(dataset, config_parameter)
         # 根据需求设置损失函数、评价指标等
         # 这里先写一个最常见的 CrossEntropyLoss 和 “acc”为例
         self.loss_func = torch.nn.CrossEntropyLoss()
         self.eval_metric = "accuracy"  # 也可以存放成函数对象，比如 self.eval_metric_fn = your_metric_fn
+        seed_everything(self.task_param["seed"]) if "seed" in self.task_param else None
+        self.train_idx, self.valid_idx, self.test_idx = self.dataset.train_idx, self.dataset.valid_idx, self.dataset.test_idx
+        # 分别获取train/valid/test-dataset切分
+        self.train_dataset = self.dataset[self.train_idx]
+        self.valid_dataset = self.dataset[self.valid_idx]
+        self.test_dataset = self.dataset[self.test_idx]     
+        # 构建 DataLoader
+        self.train_loader = DataLoader( self.train_dataset,
+                                  batch_size= self.task_param['batch_size'],
+                                  shuffle=True,
+                                  num_workers=2)
+        self.val_loader = DataLoader( self.valid_dataset,
+                                batch_size= self.task_param['batch_size'],
+                                shuffle=False,
+                                num_workers=2)
+        self.test_loader = DataLoader( self.test_dataset,
+                                 batch_size= self.task_param['batch_size'],
+                                 shuffle=False,
+                                 num_workers=2)
+
+        # 3. 初始化模型
+        self.model = openpygdirected_get_model(self.model_param["model"], self.model_param)
+        self.model = self.model.to( self.task_param['device'])
+
+        # （可选）模型特定的 preprocess
+        need_preprocess =  self.model_param.get("model_preprocess_flag", False)
+        if need_preprocess:
+            # 例如存放 preprocess 结果的路径
+            os.makedirs( self.data_param["model_preprocess_root_dir"], exist_ok=True)
+            self.model.preprocess( self.dataset,  self.data_param["model_preprocess_root_dir"])
+
+        # 如果你有封装好的 Wrapper，也可在此包裹模型
+        # from .GraphClsWrapper import GraphClsWrapper
+        # model = GraphClsWrapper(model)
+
+        # GNN 输入(X,E) 输出Z, Z是更新后的节点特征
+        # 边级别任务中，需要根据查询的边[u,v]对Zu和Zv向量进行拼接得到边级别的特征
+        # 图级别的任务中，需要对Z进行图级别的加权平均，得到图级别的特征。
+        # 根据下游任务的需求对模型进行包装
+        self.model = GraphClsWrapper(self.model).to( self.task_param['device'])
+
+
+        # 4. 训练逻辑
+        self.optimizer = torch.optim.Adam(
+            self.model.parameters(),
+            lr= self.task_param["lr"],
+            weight_decay= self.task_param["weight_decay"]
+        )
+        
 
     def run(self):
         """
@@ -105,121 +154,121 @@ class GraphCls(BaseTask):
         6. 评估（valid, test）-> 在 eval_epoch 中进行
         7. 打印或记录指标
         """
-        # 1. 读取配置
-        task_param = self.config["task_param"]
-        model_param = self.config["model_param"]
-        data_param = self.config["data_param"]
+        # # 1. 读取配置
+        # task_param = self.config["task_param"]
+        # model_param = self.config["model_param"]
+        # data_param = self.config["data_param"]
 
-        # 固定随机种子，保证实验可复现
-        seed_everything(task_param["seed"]) if "seed" in task_param else None
+        # # 固定随机种子，保证实验可复现
+        # seed_everything(task_param["seed"]) if "seed" in task_param else None
 
-        # 2. 初始化并加载数据集
+        # # 2. 初始化并加载数据集
         
-        dataset_name = data_param["dataset_name"]
-        # 要求具体下游任务数据集加载的根路径位于OpenPygDirected/dataset/数据集名称/
-        dataset_path = data_param["dataset_path"]
+        # dataset_name = data_param["dataset_name"]
+        # # 要求具体下游任务数据集加载的根路径位于OpenPygDirected/dataset/数据集名称/
+        # dataset_path = data_param["dataset_path"]
 
 
-        # 根据配置文件的指示加载不同的数据集
-        if dataset_name == "DASBM_GraphCls":
-            num_nodes_per_block_mean = data_param["num_nodes_per_block_mean"]
-            prob_in_mean = data_param["prob_in_mean"]
-            prob_next_mean = data_param["prob_next_mean"]
-            prob_out_mean = data_param["prob_out_mean"]            
-            dataset = DASBMDataset(
-            num_nodes_per_block_mean,
-            prob_in_mean,
-            prob_next_mean,
-            prob_out_mean,
-            root=dataset_path
-            )
-            # 获取划分索引
-            train_idx, valid_idx, test_idx = dataset.train_idx, dataset.valid_idx, dataset.test_idx
-            # 分别获取train/valid/test-dataset切分
-            train_dataset = dataset[train_idx]
-            valid_dataset = dataset[valid_idx]
-            test_dataset = dataset[test_idx]            
-        elif dataset_name == "MalNetTiny":
-            # dataset = MalNetTiny(root=dataset_path)
-            dataset = MalNetTinyDataset(dataset_path)
-            # 获取划分索引
-            train_idx, valid_idx, test_idx = dataset.train_idx, dataset.valid_idx, dataset.test_idx
-            # 分别获取train/valid/test-dataset切分
-            train_dataset = dataset[train_idx]
-            valid_dataset = dataset[valid_idx]
-            test_dataset = dataset[test_idx]     
+        # # 根据配置文件的指示加载不同的数据集
+        # if dataset_name == "DASBM_GraphCls":
+        #     num_nodes_per_block_mean = data_param["num_nodes_per_block_mean"]
+        #     prob_in_mean = data_param["prob_in_mean"]
+        #     prob_next_mean = data_param["prob_next_mean"]
+        #     prob_out_mean = data_param["prob_out_mean"]            
+        #     dataset = DASBMDataset(
+        #     num_nodes_per_block_mean,
+        #     prob_in_mean,
+        #     prob_next_mean,
+        #     prob_out_mean,
+        #     root=dataset_path
+        #     )
+        #     # 获取划分索引
+        #     train_idx, valid_idx, test_idx = dataset.train_idx, dataset.valid_idx, dataset.test_idx
+        #     # 分别获取train/valid/test-dataset切分
+        #     train_dataset = dataset[train_idx]
+        #     valid_dataset = dataset[valid_idx]
+        #     test_dataset = dataset[test_idx]            
+        # elif dataset_name == "MalNetTiny":
+        #     # dataset = MalNetTiny(root=dataset_path)
+        #     dataset = MalNetTinyDataset(dataset_path)
+        #     # 获取划分索引
+        #     train_idx, valid_idx, test_idx = dataset.train_idx, dataset.valid_idx, dataset.test_idx
+        #     # 分别获取train/valid/test-dataset切分
+        #     train_dataset = dataset[train_idx]
+        #     valid_dataset = dataset[valid_idx]
+        #     test_dataset = dataset[test_idx]     
 
-        else:
-            raise ValueError(f"Dataset {dataset_name} not supported")
-
-
-        # 构建 DataLoader
-        train_loader = DataLoader(train_dataset,
-                                  batch_size=task_param['batch_size'],
-                                  shuffle=True,
-                                  num_workers=2)
-        val_loader = DataLoader(valid_dataset,
-                                batch_size=task_param['batch_size'],
-                                shuffle=False,
-                                num_workers=2)
-        test_loader = DataLoader(test_dataset,
-                                 batch_size=task_param['batch_size'],
-                                 shuffle=False,
-                                 num_workers=2)
-
-        # 3. 初始化模型
-        model = openpygdirected_get_model(model_param["model"], model_param)
-        model = model.to(task_param['device'])
-
-        # （可选）模型特定的 preprocess
-        need_preprocess = model_param.get("model_preprocess_flag", False)
-        if need_preprocess:
-            # 例如存放 preprocess 结果的路径
-            os.makedirs(data_param["model_preprocess_root_dir"], exist_ok=True)
-            model.preprocess(dataset, data_param["model_preprocess_root_dir"])
-
-        # 如果你有封装好的 Wrapper，也可在此包裹模型
-        # from .GraphClsWrapper import GraphClsWrapper
-        # model = GraphClsWrapper(model)
-
-        # GNN 输入(X,E) 输出Z, Z是更新后的节点特征
-        # 边级别任务中，需要根据查询的边[u,v]对Zu和Zv向量进行拼接得到边级别的特征
-        # 图级别的任务中，需要对Z进行图级别的加权平均，得到图级别的特征。
-        # 根据下游任务的需求对模型进行包装
-        model = GraphClsWrapper(model).to(task_param['device'])
+        # else:
+        #     raise ValueError(f"Dataset {dataset_name} not supported")
 
 
-        # 4. 训练逻辑
-        optimizer = torch.optim.Adam(
-            model.parameters(),
-            lr=task_param["lr"],
-            weight_decay=task_param["weight_decay"]
-        )
+        # # 构建 DataLoader
+        # train_loader = DataLoader(train_dataset,
+        #                           batch_size=task_param['batch_size'],
+        #                           shuffle=True,
+        #                           num_workers=2)
+        # val_loader = DataLoader(valid_dataset,
+        #                         batch_size=task_param['batch_size'],
+        #                         shuffle=False,
+        #                         num_workers=2)
+        # test_loader = DataLoader(test_dataset,
+        #                          batch_size=task_param['batch_size'],
+        #                          shuffle=False,
+        #                          num_workers=2)
+
+        # # 3. 初始化模型
+        # model = openpygdirected_get_model(model_param["model"], model_param)
+        # model = model.to(task_param['device'])
+
+        # # （可选）模型特定的 preprocess
+        # need_preprocess = model_param.get("model_preprocess_flag", False)
+        # if need_preprocess:
+        #     # 例如存放 preprocess 结果的路径
+        #     os.makedirs(data_param["model_preprocess_root_dir"], exist_ok=True)
+        #     model.preprocess(dataset, data_param["model_preprocess_root_dir"])
+
+        # # 如果你有封装好的 Wrapper，也可在此包裹模型
+        # # from .GraphClsWrapper import GraphClsWrapper
+        # # model = GraphClsWrapper(model)
+
+        # # GNN 输入(X,E) 输出Z, Z是更新后的节点特征
+        # # 边级别任务中，需要根据查询的边[u,v]对Zu和Zv向量进行拼接得到边级别的特征
+        # # 图级别的任务中，需要对Z进行图级别的加权平均，得到图级别的特征。
+        # # 根据下游任务的需求对模型进行包装
+        # model = GraphClsWrapper(model).to(task_param['device'])
+
+
+        # # 4. 训练逻辑
+        # optimizer = torch.optim.Adam(
+        #     model.parameters(),
+        #     lr=task_param["lr"],
+        #     weight_decay=task_param["weight_decay"]
+        # )
 
         best_acc_valid = 0.0
         acc_test_when_best_valid = 0.0
         best_valid_epoch_id = 0
-        num_epochs = task_param['epochs']
+        num_epochs = self.task_param['epochs']
 
         # 开始训练
         for epoch in range(num_epochs):
             loss_train, acc_train = self.train_epoch(
-                model,
-                optimizer,
-                train_loader,
-                task_param['device']
+                self.model,
+                self.optimizer,
+                self.train_loader,
+                self.task_param['device']
             )
 
             loss_valid, acc_valid = self.eval_epoch(
-                model,
-                val_loader,
-                task_param['device']
+                self.model,
+                self.val_loader,
+                self.task_param['device']
             )
 
             loss_test, acc_test = self.eval_epoch(
-                model,
-                test_loader,
-                task_param['device']
+                self.model,
+                self.test_loader,
+                self.task_param['device']
             )
 
             # 如果你需要在每个 epoch 报告日志，可以调用外部工具函数
@@ -228,7 +277,7 @@ class GraphCls(BaseTask):
             # jztodo now 现在必须把best_acc-valid在这里进行转换。
 
             uniform_metric_report(
-                launch_mode=task_param.get("launch_mode", 0),
+                launch_mode=self.task_param.get("launch_mode", 0),
                 epochs=epoch,
                 best_acc_valid=instance2item(best_acc_valid),
                 acc_test_when_best_valid=instance2item(acc_test_when_best_valid),
