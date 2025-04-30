@@ -140,7 +140,7 @@ def stochastic_acyclic_block_model(
     block_range = range(len(sizes))
     if directed:
         g = nx.DiGraph()
-        block_iter = itertools.product(block_range, block_range)
+        block_iter = itertools.product(block_range, block_range)#枚举所有可能的块之间的链接
     else:
         g = nx.Graph()
         block_iter = itertools.combinations_with_replacement(block_range, 2)
@@ -160,12 +160,12 @@ def stochastic_acyclic_block_model(
     # Test for edge existence
     parts = g.graph["partition"]
     for i, j in block_iter:
-        if i == j: # jznote 一个块内部点之间加边，要求part[i] < part[j]的边才能被添加，配合块之间只能从前往后指(可以通过p[i][j]控制)，就能
+        if i == j: # jznote 一个块内部点之间加边，要求part[i] < part[j]的边才能被添加，配合块之间只能从前往后指(可以通过p[i][j]控制)，就能DAG
             if directed:
                 if selfloops:
-                    edges = itertools.product(parts[i], parts[i])
+                    edges = itertools.product(parts[i], parts[i])#生成所有可能的边
                 else:
-                    edges = itertools.permutations(parts[i], 2)
+                    edges = itertools.permutations(parts[i], 2)#生成所有可能的边，不含自环
             else:
                 edges = itertools.combinations(parts[i], 2)
                 if selfloops:
@@ -216,12 +216,12 @@ def stochastic_acyclic_block_model(
             headnodeblockid = g.nodes[n]["block"] # 编号为n的点对应的block编号
             if headnodeblockid == 0:
                 continue  
-            for nbr, eattr in innbrsdict.items():
+            for nbr, eattr in innbrsdict.items():#遍历所有指向当前节点的节点
                 innodeblockid = g.nodes[nbr]["block"]   
                 if (innodeblockid == (headnodeblockid - 1)) or   (innodeblockid == (headnodeblockid)):
                     has_connect_in_node_flag = True
                 # jztodo    
-            if not has_connect_in_node_flag:
+            if not has_connect_in_node_flag:#逻辑是否合理，0号块会存在孤立点，如果0,3链接而2，3不链接是否需要加边
                 g.add_edge(n-1, n)# n-1的节点连接到它
     return g
 

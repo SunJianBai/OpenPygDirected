@@ -21,11 +21,13 @@ from torch import Tensor
 from torch_geometric.data.data import BaseData
 from torch_geometric.data.makedirs import makedirs
 
+#from utils import file_exist
+
 IndexType = Union[slice, Tensor, np.ndarray, Sequence]
 
 
 
-# 用列表存储每个图，可以直接访问每个图的引用并修改其中的属性
+# 用列表存储每个图，可以直接访问每个图的引用并修改其中的属性,暂时作为图级别任务数据集
 class BaseDataset:
     """
     对于内部存储的list[PYG.Data]的封装
@@ -186,6 +188,7 @@ class BaseDataset:
         os.makedirs(os.path.dirname(self.raw_paths[0]), exist_ok=True)
         with open(self.raw_paths[0], 'wb') as f:
             pickle.dump(data_list, f)        
+
 
 
     @property

@@ -12,7 +12,7 @@ from ray import train, tune
 from config.Config import BaseConfig
 from task.Basetask import BaseTask  # 注意：你给出的BaseTask可能在 .../task/BaseTask.py 文件中
 from dataset.DASBM_GraphCls.dasbmdataset import DASBMDataset  # 也可能是 from dataset import DASBMDataset
-from nn import get_model as openpygdirected_get_model  
+from model import get_model as openpygdirected_get_model  
 # from torch_geometric.datasets import MalNetTiny
 from data.maldataset import MalNetTinyDataset
 
@@ -87,8 +87,8 @@ class GraphCls(BaseTask):
     6. 日志输出或其他可视化记录
     7. (可选) 多次 run 的平均/方差 (runs_norm)
     """
-    def __init__(self, dataset, config_parameter: Union[BaseConfig,dict]) -> None:
-        super().__init__(dataset, config_parameter)
+    def __init__(self, logger, dataset, config_parameter: Union[BaseConfig,dict]) -> None:
+        super().__init__(logger, dataset, config_parameter)
         # 根据需求设置损失函数、评价指标等
         # 这里先写一个最常见的 CrossEntropyLoss 和 “acc”为例
         self.loss_func = torch.nn.CrossEntropyLoss()
@@ -216,33 +216,33 @@ class GraphCls(BaseTask):
         #                          shuffle=False,
         #                          num_workers=2)
 
-        # # 3. 初始化模型
-        # model = openpygdirected_get_model(model_param["model"], model_param)
-        # model = model.to(task_param['device'])
+        # 3. 初始化模型
+        # self.model = openpygdirected_get_model(self.model_param["model"], self.model_param)
+        # self.model = self.model.to(self.task_param['device'])
 
         # # （可选）模型特定的 preprocess
-        # need_preprocess = model_param.get("model_preprocess_flag", False)
+        # need_preprocess = self.model_param.get("model_preprocess_flag", False)
         # if need_preprocess:
         #     # 例如存放 preprocess 结果的路径
-        #     os.makedirs(data_param["model_preprocess_root_dir"], exist_ok=True)
-        #     model.preprocess(dataset, data_param["model_preprocess_root_dir"])
+        #     os.makedirs(self.data_param["model_preprocess_root_dir"], exist_ok=True)
+        #     self.model.preprocess(self.dataset, self.data_param["model_preprocess_root_dir"])
 
-        # # 如果你有封装好的 Wrapper，也可在此包裹模型
-        # # from .GraphClsWrapper import GraphClsWrapper
-        # # model = GraphClsWrapper(model)
+        # 如果你有封装好的 Wrapper，也可在此包裹模型
+        # from .GraphClsWrapper import GraphClsWrapper
+        # model = GraphClsWrapper(model)
 
-        # # GNN 输入(X,E) 输出Z, Z是更新后的节点特征
-        # # 边级别任务中，需要根据查询的边[u,v]对Zu和Zv向量进行拼接得到边级别的特征
-        # # 图级别的任务中，需要对Z进行图级别的加权平均，得到图级别的特征。
-        # # 根据下游任务的需求对模型进行包装
-        # model = GraphClsWrapper(model).to(task_param['device'])
+        # GNN 输入(X,E) 输出Z, Z是更新后的节点特征
+        # 边级别任务中，需要根据查询的边[u,v]对Zu和Zv向量进行拼接得到边级别的特征
+        # 图级别的任务中，需要对Z进行图级别的加权平均，得到图级别的特征。
+        # 根据下游任务的需求对模型进行包装
+        # self.model = GraphClsWrapper(self.model).to(self.task_param['device'])
 
 
         # # 4. 训练逻辑
-        # optimizer = torch.optim.Adam(
-        #     model.parameters(),
-        #     lr=task_param["lr"],
-        #     weight_decay=task_param["weight_decay"]
+        # self.optimizer = torch.optim.Adam(
+        #     self.model.parameters(),
+        #     lr=self.task_param["lr"],
+        #     weight_decay=self.task_param["weight_decay"]
         # )
 
         best_acc_valid = 0.0
@@ -252,6 +252,7 @@ class GraphCls(BaseTask):
 
         # 开始训练
         for epoch in range(num_epochs):
+            t = time.time()
             loss_train, acc_train = self.train_epoch(
                 self.model,
                 self.optimizer,
@@ -270,25 +271,29 @@ class GraphCls(BaseTask):
                 self.test_loader,
                 self.task_param['device']
             )
+            epoch_time = time.time() - t
 
             # 如果你需要在每个 epoch 报告日志，可以调用外部工具函数
             # 下面是一个示例，你也可以直接print或使用logging
+            self.logger.info("Epoch: {:03d}, loss_train: {:.4f}, acc_train: {:.2f} %, acc_valid: {:.2f} %, "
+                                 "acc_test: {:.2f} %, time: {:.4f}s".format(epoch+1, loss_train, acc_train, acc_valid,
+                                                                          acc_test, epoch_time))
 
             # jztodo now 现在必须把best_acc-valid在这里进行转换。
 
-            uniform_metric_report(
-                launch_mode=self.task_param.get("launch_mode", 0),
-                epochs=epoch,
-                best_acc_valid=instance2item(best_acc_valid),
-                acc_test_when_best_valid=instance2item(acc_test_when_best_valid),
-                best_valid_epoch_id=instance2item(best_valid_epoch_id),
-                loss_train=instance2item(loss_train),
-                loss_valid=instance2item(loss_valid),
-                loss_test=instance2item(loss_test),
-                acc_train=instance2item(acc_train),
-                acc_valid=instance2item(acc_valid),
-                acc_test=instance2item(acc_test)
-            )
+            # uniform_metric_report(
+            #     launch_mode=self.task_param.get("launch_mode", 0),
+            #     epochs=epoch,
+            #     best_acc_valid=instance2item(best_acc_valid),
+            #     acc_test_when_best_valid=instance2item(acc_test_when_best_valid),
+            #     best_valid_epoch_id=instance2item(best_valid_epoch_id),
+            #     loss_train=instance2item(loss_train),
+            #     loss_valid=instance2item(loss_valid),
+            #     loss_test=instance2item(loss_test),
+            #     acc_train=instance2item(acc_train),
+            #     acc_valid=instance2item(acc_valid),
+            #     acc_test=instance2item(acc_test)
+            # )
 
 
             # 找到当前最好验证集精度，并保存对应测试精度
@@ -297,10 +302,13 @@ class GraphCls(BaseTask):
                 acc_test_when_best_valid = acc_test
                 best_valid_epoch_id = epoch
 
-        print("Training finished!")
-        print("Best Valid Epoch:", best_valid_epoch_id)
-        print("Best Valid Acc:", best_acc_valid)
-        print("Test Acc when Best Valid:", acc_test_when_best_valid)
+        # print("Training finished!")
+        # print("Best Valid Epoch:", best_valid_epoch_id)
+        # print("Best Valid Acc:", best_acc_valid)
+        # print("Test Acc when Best Valid:", acc_test_when_best_valid)
+        self.logger.info("Training finished!")
+        self.logger.info(f'Best Valid Epoch: {best_valid_epoch_id:03d}, Best val: {best_acc_valid:.2f} %, best test: {acc_test_when_best_valid:.2f} %')
+
 
         return best_valid_epoch_id, best_acc_valid, acc_test_when_best_valid
 
@@ -326,14 +334,15 @@ class GraphCls(BaseTask):
             # 计算预测结果
             preds = out.argmax(dim=-1)
             correct = (preds == data_batch.y).sum().item()
+            
 
             # 累加
             total_loss += loss.item() * data_batch.num_graphs
             total_correct += correct
             total_examples += data_batch.num_graphs
 
-        avg_loss = total_loss / total_examples
-        avg_acc = total_correct / total_examples
+        avg_loss = (total_loss / total_examples)
+        avg_acc = (total_correct / total_examples)*100.0
 
         return avg_loss, avg_acc
 
@@ -360,8 +369,8 @@ class GraphCls(BaseTask):
             total_correct += correct
             total_examples += data_batch.num_graphs
 
-        avg_loss = total_loss / total_examples
-        avg_acc = total_correct / total_examples
+        avg_loss = (total_loss / total_examples)
+        avg_acc = (total_correct / total_examples)*100.0
 
         return avg_loss, avg_acc
 
@@ -386,7 +395,8 @@ class GraphCls(BaseTask):
 
         # 逐个种子进行实验
         for seed in seeds:
-            print(f"\n[runs_norm] 正在使用随机种子: {seed} 进行训练...")
+            # print(f"\n[runs_norm] 正在使用随机种子: {seed} 进行训练...")
+            self.logger.info("[runs_norm] using random seed: {:02d} training...".format(seed))
 
             # 设置当前 run 的随机种子
             self.config["task_param"]["seed"] = seed
@@ -406,9 +416,15 @@ class GraphCls(BaseTask):
         mean_acc = test_acc_array.mean()
         std_acc = test_acc_array.std()
 
-        print("\n==================== 多次运行统计结果 ====================")
-        print(f"Seeds: {seeds}")
-        print(f"Test Acc List: {test_acc_list}")
-        print(f"Mean Test Acc: {mean_acc:.4f}")
-        print(f"Std  Test Acc: {std_acc:.4f}")
-        print("========================================================\n")
+        # print("\n==================== 多次运行统计结果 ====================")
+        # print(f"Seeds: {seeds}")
+        # print(f"Test Acc List: {test_acc_list}")
+        # print(f"Mean Test Acc: {mean_acc:.4f}")
+        # print(f"Std  Test Acc: {std_acc:.4f}")
+        # print("========================================================\n")
+        self.logger.info("==================== Results ====================")
+        self.logger.info(f"Seeds: {seeds}")
+        self.logger.info(f"Test Acc List: {test_acc_list}")
+        self.logger.info(f"Mean Test Acc: {mean_acc:.4f}")
+        self.logger.info(f"Std  Test Acc: {std_acc:.4f}")
+        self.logger.info("========================================================\n")

@@ -14,6 +14,7 @@ from torch_geometric.utils import coalesce
 from torch_geometric.data import Data
 import scipy.sparse as sp
 import numpy as np
+from ogb.nodeproppred import PygNodePropPredDataset
 
 from torch import FloatTensor, LongTensor
 from sklearn.preprocessing import StandardScaler
@@ -28,6 +29,7 @@ from sklearn.preprocessing import OneHotEncoder
 import os
 
 from dataset.utils.utils import even_quantile_labels
+from task.utils.link import link_class_split, node_class_split
 
 class DirectedDataset(NodeDataset):
 
@@ -154,10 +156,10 @@ def load_data(dataset, scope_flag, path="../dataset/"):
 
     """
 
-    def __init__(self, args, name, root, k, node_split, node_split_id=0, edge_split="direction", edge_split_id=0):
+    def __init__(self, args, name, root, k, node_split='official', node_split_id=0, edge_split="direction", edge_split_id=0):
         super(DirectedDataset, self).__init__(root, name, k)
         self.read_file()
-        self.train_index, self.valid_index, self.test_index = example_node_split(self.data)
+        self.train_index, self.valid_index, self.test_index = example_node_split(self.data) #这里对传入的数据集进行了三个的划分
 
         self.node_split = node_split
         self.node_split_id = node_split_id
@@ -168,9 +170,32 @@ def load_data(dataset, scope_flag, path="../dataset/"):
  
         if self.name in ['wikics', 'roman-empire', 'amazon-rating', 'tolokers', "squirrelfilterdir", "chameleonfilterdir", 
                          "actor", "texas", "cornell", "wisconsin", "telegram", "washington"]:
+            self.official_split = self.raw_file_paths[0]  #这里是填写有无官方数据集划分的地方
+        else:
+            self.official_split = None
+            
+        if self.name == "wikics":
             self.official_split = self.raw_file_paths[0]
         else:
             self.official_split = None
+        
+        if self.name in ("citeseerdir"):
+            if self.name not in ("wikitalk", "slashdot", "epinions"):
+                self.train_idx, self.val_idx, self.test_idx, self.seed_idx, self.stopping_idx = node_class_split(name=name.lower(),     data=self.data, cache_node_split=self.cache_node_split, official_split=self.official_split, split=self.node_split, node_split_id=self.node_split_id, train_size_per_class=20, val_size=500)
+        
+            edge_index = self.edge_index
+            self.observed_edge_idx, self.observed_edge_weight, self.train_edge_pairs_idx, self.val_edge_pairs_idx, self.test_edge_pairs_idx, self.train_edge_pairs_label, self.val_edge_pairs_label, self.test_edge_pairs_label\
+            = link_class_split(edge_index=edge_index, A=self.adj,
+                        cache_edge_split=self.cache_edge_split, 
+                        task=self.edge_split, edge_split_id=self.edge_split_id,
+                        prob_val=0.15, prob_test=0.05, )    # 这里的link_class_split影响了self.train_edge_pairs_idx，从而影响了ComLogisticRegression中的query_edges，进而影响forward中if语句的执行
+            self.num_node_classes = self.nb_classes
+            if edge_split in ("existence", "direction", "sign"):
+                self.num_edge_classes = 2
+            elif edge_split in ("three_class_digraph"):
+                self.num_edge_classes = 3
+            else:
+                self.num_edge_classes = None
 
         # 由此
         # if self.name not in ("wikitalk", "slashdot", "epinions"):
@@ -230,13 +255,11 @@ def load_data(dataset, scope_flag, path="../dataset/"):
             'actor': 'actor.npz',
             'roman-empire':'roman_empire.npz',
             'amazon-rating':'amazon_ratings.npz',
-            'wikitalk': 'wikitalk.npz',
             'blog' : 'blog.npz', 
             'telegram' : 'telegram_adj.npz',
             'washington' : 'adj.npz',
             'arxiv_year':'arxiv-year-splits.npy' ,#夏佳琦添加的
             'genius':'data.mat',#夏佳琦添加的
-            'blog':'blog.npz',
             'wikitalk':'wikitalk.npz',
             'am_computer' :'amazon_electronics_computers.npz',
             'migration' : 'migration.npz',
@@ -244,18 +267,17 @@ def load_data(dataset, scope_flag, path="../dataset/"):
             'am_photo' : 'amazon_electronics_photo.npz',
             'cora_full' : 'cora_full.npz',
             'wiki' : 'wiki.npz',
-            'amazon_rating' : 'amazon_ratings.npy',
-            
+            'amazon_rating' : 'amazon_ratings.npy',           
             'wikics': 'data.json',
             "pokec":"pokec.mat",
             "snap_patents": "snap_patents.mat"
         }
         if self.name in (
-            "coraml", "citeseerdir", "wikitalk", "slashdot", "epinions", "amazon-computers", "tolokers", 
+            "coraml", "citeseerdir", "slashdot", "epinions", "amazon-computers", "tolokers", 
             "roman-empire", "amazon-rating", "squirrelfilterdir", "chameleonfilterdir", "actor",
-            "texas",  "wisconsin", "blog", 'telegram', 'washington',
+            "texas",  "wisconsin", 'telegram', 'washington','wikitalk',
             "am_computer", "migration", "am_photo", "cora_full",'tolokers','arxiv_year','genius',
-            "pokec", "snap_patents" ,'blog','wikitalk'):
+            "pokec", "snap_patents" ,'blog','amazon_rating'):
             filename = dataset_name[self.name]
             return [osp.join(self.raw_dir, filename)]
 
@@ -263,11 +285,37 @@ def load_data(dataset, scope_flag, path="../dataset/"):
             filenames = ["data.json", "metadata.json", "statistics.json"]
             return [osp.join(self.raw_dir, filename) for filename in filenames]
 
-        elif self.name in ("cora", "citeseer", "pubmed", "twitch", "IMDB", "flickr", "reddit","cornell",'lead_lag'):
+        elif self.name in ("cora", "pubmed", "twitch", "IMDB", "flickr", "reddit","cornell",'lead_lag'):
             return self.raw_dir
         
         elif self.name == "ogbn_arxiv":
             return [osp.join(self.raw_dir, '')]
+        
+        elif self.name == "mutag":
+            filenames = ["MUTAG_A.txt", "MUTAG_edgr_labels.txt", "MUTAG_graph_indicator.txt","MUTAG_graph_labels.txt","MUTAG_node_labels.txt"]
+            return [osp.join(self.raw_dir, filename) for filename in filenames]
+        elif self.name == "washington":
+            filenames = ["adj.npz", "labels.csv", "features.npz", "idx_test.csv", "idx_train.csv", "idx_valid.csv", "washington.cites", "washington.content"]
+            return [osp.join(self.raw_dir, filename) for filename in filenames]
+        
+        elif self.name == "telegram":
+            filenames = ["telegram_adj.npz", "telegram_labels.npy"]
+            return [osp.join(self.raw_dir, filename) for filename in filenames]
+        elif self.name =="lead_lag":
+            year_files = [
+            {
+                "year": year,  # 年份（目录名）
+                "files": [
+                    osp.join(self.raw_dir, year, file)  # 每个文件的完整路径
+                    for file in os.listdir(osp.join(self.raw_dir, year))  # 列出年份目录中的所有文件
+                    if osp.isfile(osp.join(self.raw_dir, year, file))  # 确保是文件
+                ]
+            }
+            for year in os.listdir(self.raw_dir)
+            if osp.isdir(osp.join(self.raw_dir, year))  # 确保是目录
+            ]
+            return year_files
+            
 
     @property
     def processed_file_paths(self):
@@ -293,13 +341,13 @@ def load_data(dataset, scope_flag, path="../dataset/"):
             self.labels = torch.tensor(self.data.labels, dtype=torch.long)
         # self.labels = self.data.labels#tensor
         # self.onehot_labels = self.data.onehot_labels#<class 'numpy.ndarray'>
-        self.onehot_labels = torch.tensor(self.data.onehot_labels, dtype=torch.float)
+        self.onehot_labels = self.data.onehot_labels.clone().detach()
         self.nb_nodes = self.data.nb_nodes#int
         self.nb_classes = self.data.nb_classes#int
-        # self.edge_index = self.data.edge_index#<class 'numpy.ndarray'>
-        self.edge_index = torch.tensor(self.data.edge_index, dtype=torch.long)
-        # self.edge_weight = self.data.edge_weight#<class 'numpy.ndarray'>
-        self.edge_weight = torch.tensor(self.data.edge_weight, dtype=torch.float)
+        self.edge_index = self.data.edge_index#<class 'numpy.ndarray'>
+        # self.edge_index = self.data.edge_index.clone().detach()
+        self.edge_weight = self.data.edge_weight#<class 'numpy.ndarray'>
+        # self.edge_weight = self.data.edge_weight.clone().detach()
 
     def download(self):
         dataset_drive_url = {
@@ -322,8 +370,21 @@ def load_data(dataset, scope_flag, path="../dataset/"):
             'idx_valid.csv': 'https://github.com/hazdzz/mgc_v2/raw/refs/heads/main/data/cornell/idx_valid.csv',
             'labels.csv': 'https://github.com/hazdzz/mgc_v2/raw/refs/heads/main/data/cornell/labels.csv'
             },
-            'blog':'https://github.com/SherylHYX/DIGRAC_Directed_Clustering/raw/refs/heads/main/data/blog/adj.npz'
-            'lead-lag'
+            'blog':'https://github.com/SherylHYX/DIGRAC_Directed_Clustering/raw/refs/heads/main/data/blog/adj.npz',
+            'lead-lag':'',
+            'washington': 'https://github.com/hazdzz/mgc_v2/tree/main/data/washington',
+            'telegram': 'https://github.com/matthew-hirn/magnet/tree/main/dataset/data/tmp/telegram',
+            'mutag':'https://www.chrsmrrs.com/graphkerneldatasets/MUTAG.zip',
+            'amazon_rating':'',
+            'texas':'https://github.com/matthew-hirn/magnet/tree/main/dataset/data/tmp/texas',
+            'wisconsin':'https://github.com/matthew-hirn/magnet/tree/main/dataset/data/tmp/wisconsin',
+            'wiki':'https://drive.usercontent.google.com/download?id=1toPtUrT-Ihirq5nub6WFpNpwVvG2dAow&export=download&authuser=0',
+            'am_computer': 'https://github.com/shchur/gnn-benchmark/raw/master/data/npz/amazon_electronics_computers.npz',
+            'am_photo': 'https://github.com/shchur/gnn-benchmark/raw/master/data/npz/amazon_electronics_photo.npz',
+            'cora_full': 'https://github.com/shchur/gnn-benchmark/raw/master/data/npz/cora_full.npz',
+            'migration': 'https://github.com/SherylHYX/DIGRAC_Directed_Clustering/raw/main/data/migration/adj.npz',
+            'chameleonfilterdir': 'https://github.com/seijimaekawa/A2DUG/blob/main/dataset/chameleon_filtered_directed.npz',
+            'squirrelfilterdir': 'https://github.com/seijimaekawa/A2DUG/blob/main/dataset/squirrel_filtered_directed.npz'
         }
         file_url = dataset_drive_url[self.name]
         file_path = self.raw_file_paths[0]
@@ -337,14 +398,22 @@ def load_data(dataset, scope_flag, path="../dataset/"):
         if self.name in ("coraml", "citeseerdir", "wikitalk", "slashdot", "epinions"):
             download_to(file_url, file_path)
 
-        elif self.name == "wikics":
+        elif self.name in ("wikics", "washington", "telegram",'am_computer','am_photo','cora_full'):
             for i, filename in enumerate(self.raw_file_paths):
                 if os.path.exists(filename):
                     print(f"File {filename} already exists. Skipping download.")
                     continue
                 print(f"Downloading {file_url}/{filename.split('/')[-1]} to {filename}")
                 download_to(file_url + f"/{filename.split('/')[-1]}", filename)
-
+        elif self.name == "migration":
+            migration_path = os.path.join(self.raw_dir, "migration.npz")
+            if os.path.exists(migration_path):
+                print(f"File {migration_path} already exists. Skipping download.")
+                return
+            temp_path = os.path.join(self.raw_dir, "adj.npz")
+            download_to(file_url, temp_path)
+            os.rename(temp_path, migration_path)
+            print(f"✅ Renamed adj.npz to migration.npz")
         elif self.name in ("snap_patents", "pokec"):
             try:
                 gdown.download(file_url, file_path, quiet=False)
@@ -352,6 +421,30 @@ def load_data(dataset, scope_flag, path="../dataset/"):
             except Exception as e:
                 print(f"❌ Failed to download {self.name}: {e}")
                 exit(1)
+        # 处理 OGB 数据集
+        elif self.name in ("ogbn-arxiv", "ogbn-papers100M"):
+            raw_dir = os.path.join(self.raw_dir, "raw")
+
+            # 根据数据集类型检查是否已下载
+            if self.name == "ogbn-papers100M":
+                # 检查 key 文件
+                if os.path.exists(os.path.join(raw_dir, "data.npz")) and os.path.exists(os.path.join(raw_dir, "node-label.npz")):
+                    print(f"File {self.name} dataset already exists in {raw_dir}. Skipping download.")
+                    return
+
+            elif self.name == "ogbn-arxiv":
+                required_files = [
+                    "edge.csv.gz", "node-feat.csv.gz", "node-label.csv.gz",
+                    "node_year.csv.gz", "num-edge-list.csv.gz", "num-node-list.csv.gz"
+                ]
+                if all(os.path.exists(os.path.join(raw_dir, f)) for f in required_files):
+                    print(f"File {self.name} dataset already exists in {raw_dir}. Skipping download.")
+                    return
+
+            print(f"Downloading {self.name} dataset using OGB downloader...")
+            dataset = PygNodePropPredDataset(name=self.name, root=self.raw_dir)
+
+            print(f"✅ Successfully downloaded {self.name} dataset to {raw_dir}")
 #        elif self.name == "wikics":
 #            print(file_url + "/data.json", self.raw_file_paths[0])
 #            print("Download:{} to {}".format(file_url + "/metadata.json", self.raw_file_paths[1]))
@@ -580,8 +673,104 @@ def load_data(dataset, scope_flag, path="../dataset/"):
             features = sp.csc_matrix((data, indices, indptr), shape=shape)
         
         elif self.name == 'blog':
-            path = 
+            path = self.raw_file_paths[0]
+            data = np.load(path, allow_pickle=True)
+
+            indices = data['indices']
+            indptr = data['indptr']
+            shape = data['shape']
+            values = data['data']
+            adj = sp.csr_matrix((values, indices, indptr), shape=shape)
+
+            # 从稀疏矩阵中提取边信息
+            row, col = adj.nonzero()
+            edge_weight = adj.data
+
+            # 构建 edge_index 并转换为 tensor
+            edge_index = np.vstack((row, col))
+            edge_index = torch.LongTensor(edge_index)  # ✅ 修复错误
+
+            nb_nodes = int(shape[0])
+            nb_classes = 1
+            features = torch.zeros((nb_nodes, 1), dtype=torch.float)
+            labels = torch.zeros((nb_nodes), dtype=torch.long)
+            onehot_labels = torch.zeros((nb_nodes, nb_classes), dtype=torch.float).scatter_(1, labels.view(-1, 1), 1)
+        
+        elif self.name == 'wikitalk':
+            path = self.raw_file_paths[0]
+            data = np.load(path,allow_pickle = True)
             
+            indices = data['indices']
+            indptr = data['indptr']
+            shape = data['shape']
+            values = data['data']
+            adj = sp.csr_matrix((values,indices,indptr),shape=shape)
+            
+            # 从稀疏矩阵中提取边信息
+            row,col = adj.nonzero()
+            edge_weight = adj.data
+            # 构建 edge_index
+            edge_index = np.vstack((row,col))
+            nb_nodes = int(shape[0])
+            nb_classes = 1
+            features = torch.zeros((nb_nodes,1), dtype=torch.float)
+            labels = torch.zeros((nb_nodes), dtype=torch.long)
+            onehot_labels = torch.zeros((nb_nodes, nb_classes),dtype=torch.float).scatter_(1, labels.view(-1,1),1)
+        
+        elif self.name == 'lead_lag':
+            year_files = self.raw_file_paths()
+            for year_data in year_files:
+                year = year_data['year']
+                files = year_data['files']
+                print(f"Processing data for year: {year}")
+                # 初始化变量
+                adj = None
+                labels = None 
+                trials_data = None
+                
+                # 遍历每个文件
+                for file_path in files:
+                    if file_path.endwith('adj.npz'):
+                        adj = sp.load_npz(file_path)
+                    elif file_path.endwith('labels.npy'):
+                        labels = np.load(file_path)
+                    elif file_path.endswith(".pk"):
+                        # 读取 trials 文件
+                        with open(file_path, "rb") as f:
+                            trials_data = pkl.load(f)
+                if adj is not None:
+                    row, col = adj.nonzero()
+                    edge_weight = adj.data
+                    edge_index = np.vstack((row, col))
+                if labels is not None:
+                    nb_nodes = adj.shape[0] if adj is not None else len(labels)
+                    nb_classes = len(np.unique(labels))
+                    onehot_labels = np.eye(nb_classes)[labels]
+                
+                if trials_data is not None:
+                    print(f"  Trials data loaded: {type(trials_data)}")
+
+                # 如果缺少某些文件，警告用户
+                if adj is None:
+                    print(f"  Warning: Adjacency matrix not found for year {year}")
+                if labels is None:
+                    print(f"  Warning: Labels not found for year {year}")
+                if trials_data is None:
+                    print(f"  Warning: Trials data not found for year {year}")
+
+                print(f"Finished processing data for year: {year}\n")
+                
+                g = DirGraph(row, col, edge_weight, edge_index, nb_nodes, nb_classes, features, labels, onehot_labels, adj)
+                processed_year_dir = osp.join(self.processed_dir, year)
+                os.makedirs(processed_year_dir, exist_ok=True)
+                with open(self.processed_file_paths, "wb") as f:
+                    try:
+                        pkl.dump(g, f)
+                        print(f"Saved processed data for year {year} to {self.processed_file_path}")
+                    except IOError as e:
+                        print(f"Error saving processed data for year {year}: {e}")
+                        exit(1)
+                # 加载
         #孙健柏    
         elif self.name == "cora_full":
             with np.load(self.raw_file_paths[0], allow_pickle=True) as loader:
@@ -965,11 +1154,32 @@ def load_data(dataset, scope_flag, path="../dataset/"):
                 (edge_weight.numpy(), (edge_index[0].numpy(), edge_index[1].numpy())),
                 shape=(nb_nodes, nb_nodes)
             )
+        elif self.name == "mutag":
+            edges = np.loadtxt("dataset/mutag/raw/MUTAG_A.txt", dtype=int, delimiter=",")
+            graph_indicator = np.loadtxt("dataset/mutag/raw/MUTAG_graph_indicator.txt", dtype=int)
+            graph_labels = np.loadtxt("dataset/mutag/raw/MUTAG_graph_labels.txt", dtype=int)
+            node_labels = np.loadtxt("dataset/mutag/raw/MUTAG_node_labels.txt", dtype=int)
+            edge_labels = np.loadtxt("dataset/mutag/raw/MUTAG_edge_labels.txt", dtype=int)
+
+            row, col = edges[:, 0] - 1, edges[:, 1] - 1 
+            row = torch.tensor(row, dtype=torch.long)
+            col = torch.tensor(col, dtype=torch.long)
+            edge_index = torch.stack([row, col])
+            edge_weight = torch.ones(len(row))  
+            nb_nodes = len(graph_indicator)
+            labels = torch.tensor(graph_labels, dtype=torch.long)
+            nb_classes = len(torch.unique(labels))
+            modified_labels = torch.where(labels == -1, torch.tensor(0,dtype=torch.long), labels)
+            features = torch.tensor(node_labels, dtype=torch.long).view(-1, 1) 
+            edge_weight = torch.tensor(edge_labels) 
+            onehot_labels = torch.nn.functional.one_hot(modified_labels, num_classes=nb_classes)
+            adj = sp.csc_matrix((np.ones(len(row)), (row, col)), shape=(nb_nodes, nb_nodes))
+            adj = torch.tensor(adj.toarray(), dtype=torch.long)
                 
         #彭霄吟
         elif self.name == "washington":
             # 1. 构建稀疏矩阵（获得nb_nodes, adj）
-            path_adj = osp.join(self.raw_dir, self.raw_file_paths().dataset_name[self.name])
+            path_adj = self.raw_file_paths[0]
             file = np.load(path_adj)
             indices = file['indices']
             indptr = file['indptr']
@@ -979,19 +1189,19 @@ def load_data(dataset, scope_flag, path="../dataset/"):
             nb_nodes = adj.shape[0]  # 节点数
             
             # 2.构建节点标签信息（获得nb_classes, labels, onehot_labels）
-            path_labels = osp.join(self.raw_dir, 'labels.csv')
+            path_labels = self.raw_file_paths[1]
             labels = torch.from_numpy(np.loadtxt(path_labels, delimiter=",")).to(torch.long)
-            nb_classes = np.size(np.unique(labels))
+            nb_classes = np.size(np.unique(labels))     
             onehot_labels = torch.nn.functional.one_hot(labels, num_classes=nb_classes)
 
-            # 2. 提取边信息并转换为PyTorch张量（获得row, col, edge_weight, edge_index）
+            # 3. 提取边信息并转换为PyTorch张量（获得row, col, edge_weight, edge_index）
             row, col = adj.nonzero()  # 非零元素的行和列索引
             weights = adj.data  # 边的权重
             edge_index = torch.tensor([row, col], dtype=torch.long)  # 边索引 [2, num_edges]
             edge_weight = torch.tensor(weights, dtype=torch.float)  # 边的权重
 
-            # 3. 获取节点特征（获得features）
-            path_adj = osp.join(self.raw_dir, 'features.npz')
+            # 4. 获取节点特征（获得features）
+            path_adj = self.raw_file_paths[2]
             file = np.load(path_adj)
             indices = file['indices']
             indptr = file['indptr']
@@ -999,9 +1209,9 @@ def load_data(dataset, scope_flag, path="../dataset/"):
             data = file['data']
             features = sp.csc_matrix((data, indices, indptr), shape=shape)
             
-        elif self.name == "telegram":  # ???
+        elif self.name == "telegram":
             # 1. 构建稀疏矩阵（获得nb_nodes, adj）
-            path_adj = osp.join(self.raw_dir, 'telegram_adj.npz')
+            path_adj = self.raw_file_paths[0]
             file = np.load(path_adj)
             indices = file['indices']
             indptr = file['indptr']
@@ -1011,7 +1221,7 @@ def load_data(dataset, scope_flag, path="../dataset/"):
             nb_nodes = adj.shape[0]  # 节点数
             
             # 2.构建节点标签信息（获得nb_classes, labels, onehot_labels）
-            path_labels = osp.join(self.raw_dir, 'telegram_labels.npy')
+            path_labels = self.raw_file_paths[1]
             labels = torch.from_numpy(np.load(path_labels)).to(torch.long)
             nb_classes = np.size(np.unique(labels))
             onehot_labels = torch.nn.functional.one_hot(labels, num_classes=nb_classes)
@@ -1028,7 +1238,7 @@ def load_data(dataset, scope_flag, path="../dataset/"):
     
         elif self.name == "chameleonfilterdir":  #chameleon原始数据集有错误需要使用这个过滤后的，squirrel同理
             # 1. 提取数据（获得features, edge_index, labels）
-            path = osp.join(self.raw_dir, 'chameleon_filtered_directed.npz')
+            path = self.raw_file_paths[0]
             data = np.load(path)
             features = torch.tensor(data['node_features'], dtype=torch.float)  # 节点特征
             edge_index = torch.tensor(data['edges'], dtype=torch.long).t()  # 边的索引 (转置为 [2, num_edges])
@@ -1046,7 +1256,7 @@ def load_data(dataset, scope_flag, path="../dataset/"):
 
         elif self.name == "squirrelfilterdir":  
             # 1. 提取数据（获得features, edge_index, labels）
-            path = osp.join(self.raw_dir, 'squirrel_filtered_directed.npz')
+            path = self.raw_file_paths[0]
             data = np.load(path)
             features = torch.tensor(data['node_features'], dtype=torch.float)  # 节点特征
             edge_index = torch.tensor(data['edges'], dtype=torch.long).t()  # 边的索引 (转置为 [2, num_edges])
@@ -1064,7 +1274,7 @@ def load_data(dataset, scope_flag, path="../dataset/"):
             
         elif self.name == "actor":  
             # 1. 提取数据（获得features, edge_index, labels）
-            path = osp.join(self.raw_dir, 'actor.npz')
+            path = self.raw_file_paths[0]
             data = np.load(path)                
             features = torch.tensor(data['node_features'], dtype=torch.float)  # 节点特征
             edge_index = torch.tensor(data['edges'], dtype=torch.long).t()  # 边的索引 (转置为 [2, num_edges])
@@ -1082,7 +1292,7 @@ def load_data(dataset, scope_flag, path="../dataset/"):
         
         elif self.name == "wikics":
             # 1. 提取数据（获得features, labels）
-            path = osp.join(self.raw_dir, 'data.json')
+            path = self.raw_file_paths[0]
             with open(path, 'r') as file:
                 data = json.load(file)
             features = torch.tensor(data['features'])
@@ -1117,7 +1327,7 @@ def load_data(dataset, scope_flag, path="../dataset/"):
         
         
 
-        elif self.name in ("cora", "citeseer", "pubmed"):
+        elif self.name in ("cora",  "pubmed"):
             adj, features, onehot_labels, ori_idx_train, idx_val, idx_test = load_data(self.name, self.raw_dir)
             nb_nodes = features.shape[0]
             labels = labels = [np.where(r==1)[0][0] if r.sum() > 0 else -1 for r in onehot_labels]
@@ -1126,9 +1336,33 @@ def load_data(dataset, scope_flag, path="../dataset/"):
             row, col = np.nonzero(adj)
             edge_index = np.stack((row, col), axis=0)
             edge_weight = adj.data
-        elif self.name == "blog":
-             with np.load(self.raw_file_paths[0], allow_pickle=True) as loader:
-                 loader = dict(loader)
+            
+        elif self.name == "citeseerdir":
+            with np.load(self.raw_file_paths[0], allow_pickle=True) as loader:
+                loader = dict(loader)
+                adj = sp.csr_matrix((loader['adj_data'], loader['adj_indices'],
+                                           loader['adj_indptr']), shape=loader['adj_shape'])
+                row = adj.tocoo().row
+                col = adj.tocoo().col
+                features = sp.csr_matrix((loader['attr_data'], loader['attr_indices'],
+                                          loader['attr_indptr']), shape=loader['attr_shape'])
+                labels = loader.get('labels')
+            edge_weight = adj.data
+            edge_index = np.vstack((row, col))
+                # adj = sp.csc_matrix((loader['adj_data'], loader['adj_indices'], loader['adj_indptr']), shape=loader['adj_shape'])
+            # edge_index = edge_index.tocoo()
+            # edge_index = coomatrix_to_torch_tensor(edge_index)
+            edge_index = torch.LongTensor(edge_index)
+            undi_edge_index = torch.unique(edge_index, dim=1)
+            undi_edge_index = remove_self_loops(undi_edge_index)[0]
+            row, col = undi_edge_index
+            edge_weight = torch.ones(len(row))
+
+            features = torch.from_numpy(features.todense()).float()
+            nb_nodes = features.shape[0]
+            labels = torch.from_numpy(labels).long()
+            nb_classes = np.size(np.unique(labels))
+            onehot_labels = torch.nn.functional.one_hot(labels, num_classes=nb_classes)
 
 
        
@@ -1136,11 +1370,11 @@ def load_data(dataset, scope_flag, path="../dataset/"):
         g = DirGraph(row, col, edge_weight, edge_index, nb_nodes, nb_classes, features, labels, onehot_labels, adj)
 # (self, row, col, edge_weight, edge_index, nb_nodes, nb_classes, features=None, labels=None, onehot_labels = None, adj=None)
         with open(self.processed_file_paths, 'wb') as rf:
-            try:
-                pkl.dump(g, rf)
-            except IOError as e:    
-                print(e)
-                exit(1)
+           try:
+               pkl.dump(g, rf)
+           except IOError as e:    
+               print(e)
+               exit(1)
 
     def __getitem__(self, idx):
         

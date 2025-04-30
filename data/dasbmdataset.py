@@ -101,7 +101,7 @@ class DASBMDataset(BaseDataset):
     def gener_DASBM_args(self, graph_label, num_nodes_per_block_mean = 60, prob_in_mean = 0.15, prob_next_mean = 0.10, prob_out_mean = 0.05):
         """根据采样对应的图属性，用于图的生成
         prob_in > prob_next >> prob_out
-        根据图类别的不同，prob_next作用的位置不同
+        根据图类别的不同,prob_next作用的位置不同
 
         Args:
             sizes (list[int]): 每个聚簇中的节点数的均值
@@ -167,7 +167,7 @@ class DASBMDataset(BaseDataset):
 
         Args:
             sizes (list[int]): 每个聚簇中的节点数
-            probs (list[list[float]]): 聚簇之间连结的概率(类似于邻接矩阵的形式),需要上三角形式，如果不是上三角形式，下三角的部分会被掩码变成0
+            probs (list[list[float]]): 聚簇之间连结的概率(类似于邻接矩阵的形式),需要上三角形式,如果不是上三角形式,下三角的部分会被掩码变成0
         """
         # seed = int(time.time())
         # sizes = [1000, 2000, 3000]

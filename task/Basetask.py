@@ -2,12 +2,13 @@ from config.Config import BaseConfig
 from typing import List, Union
 
 class BaseTask():
-    def __init__(self, dataset, config: Union[BaseConfig,dict]) -> None:
+    def __init__(self, logger, dataset, config: Union[BaseConfig,dict]) -> None:
         self.config = config
         self.task_param = self.config["task_param"]
         self.model_param = self.config["model_param"]
         self.data_param = self.config["data_param"]
         self.dataset = dataset
+        self.logger = logger
         self.loss_func = None # e.g., nn.CrossEntropyLoss()
         self.eval_metric = None # e.g., accuracy
         # dataset_split作为self.dataset的属性
@@ -43,4 +44,10 @@ class BaseTask():
 
         求test_metric的平均值
         """ 
+        raise NotImplementedError
+    def pre_process(self):
+        """
+        针对特殊任务对数据进行预处理
+        
+        """
         raise NotImplementedError

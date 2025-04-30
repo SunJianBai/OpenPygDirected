@@ -34,7 +34,8 @@ config_dict = {
         "prob_next_mean":  0.10, 
         "prob_out_mean": 0.05,
         "dataset_repreprocess_flag":False,
-        "dataset_name":"DASBM_GraphCls"
+        "dataset_name":"DASBM_GraphCls",
+        "dataset_path":" "
 
     }
 }

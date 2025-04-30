@@ -47,7 +47,7 @@
 │   ├── run_semisupnodecls.json
 │   └── semisupnodecls_main.py
 ├── __init__.py
-├── nn
+├── model
 │   ├── BaseModel.py
 │   ├── dagnn
 │   │   ├── dagnnPreprocessor.py
@@ -139,3 +139,8 @@ dataset用来存放每个原始数据集对应的统一图对象，以及对统�
 添加login功能
 task的run函数是否包含太多工作，应当把初始化工作迁到task的init函数中
 demoflow展示理想化工作流
+
+## 工作重点
+重点区分有向图和有向无环图
+有向无环图特殊的下游任务
+dsbm
