@@ -13,6 +13,51 @@ from torch.nn.init import xavier_uniform_, constant_, xavier_normal_
 from torch.nn.functional import *
 #from util_bn import longest_path
 from torch.nn import LayerNorm
+from torch_sparse import SparseTensor
+
+def build_igraph_list_from_dataset(x, edge_index, idx_bool, valid_idx, k=1):
+    num_nodes = x.size(0)
+    row, col = edge_index[0], edge_index[1]
+    valid_mask = (row < num_nodes) & (col < num_nodes)
+    row = row[valid_mask]
+    col = col[valid_mask]
+
+    # 构建全图邻接矩阵（稀疏）
+    A_di = SparseTensor(row=row, col=col, sparse_sizes=(num_nodes, num_nodes))
+
+    G = []
+    for center_id in range(valid_idx[0], valid_idx[-1] + 1):
+        # 获取k-hop邻居子图
+        neighbors = set([center_id])
+        current_frontier = set([center_id])
+        for _ in range(k):
+            next_frontier = set()
+            for nid in current_frontier:
+                neighs = A_di[nid].coo()[1].tolist()  # 获取邻居
+                next_frontier.update(neighs)
+            neighbors.update(next_frontier)
+            current_frontier = next_frontier
+
+        neighbors = sorted(list(neighbors))
+        local_id_map = {nid: i for i, nid in enumerate(neighbors)}
+
+        # 构建 igraph 子图
+        g = igraph.Graph(directed=True)
+        g.add_vertices(len(neighbors))
+
+        # 设置节点类型（这里我们使用 one-hot 最简化为索引）
+        types = [int(x[nid].argmax().item()) if x[nid].dim() > 0 else 0 for nid in neighbors]
+        g.vs['type'] = types
+
+        # 添加边（只保留子图中节点之间的边）
+        for src, dst in zip(row.tolist(), col.tolist()):
+            if src in local_id_map and dst in local_id_map:
+                g.add_edge(local_id_map[src], local_id_map[dst])
+
+        G.append(g)
+
+    return G
+
 
 def multi_head_attention_func(query,                           # type: Tensor
                                  key,                             # type: Tensor
@@ -1048,7 +1093,7 @@ class PACE_VAE_nodagseq(nn.Module):
             ntype_one_hot = self._one_hot(ntype,self.nvt)
             #node_feature[i,:,:] = ntype_one_hot[torch.LongTensor(idx_i),:] 
             node_feature[i,:,:] = ntype_one_hot # the 'extra' nodes are padded with the zero embeddings
-            # position one-hot
+            # position one-hot  
             #pos_one_hot[i,:,:] = self._one_hot(ptype,self.max_n)[torch.LongTensor(idx_i),:]
             pos_one_hot[i,:,:] = self._one_hot(ptype,self.max_n)
             # node i adj
@@ -1605,7 +1650,8 @@ class PACE_VAE(nn.Module):
         z = self.reparameterize(mu, logvar)
         return self.decode(z)
 
-    def forward(self, G):
+    def forward(self, x, edge_index, idx_bool, valid_idx, k=1):
+        G = build_igraph_list_from_dataset(x, edge_index, idx_bool, valid_idx, k=1)
         mu, logvar = self.encode(G)
         loss, _, _ = self.loss(mu, logvar, G)   
         return loss + res

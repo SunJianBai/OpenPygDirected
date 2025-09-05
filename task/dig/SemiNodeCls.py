@@ -5,12 +5,14 @@ import os.path as osp
 import torch
 import torch.nn.functional as F
 from torch_geometric.loader import DataLoader
+import igraph
 
 # 根据你的实际项目结构，引入所需的基类和模块
 from config.Config import BaseConfig
 from task.utils.utils import compute_chebyshev_laplacians
 # from data.utils import dirgraph_collate #临时有问题了
 from ..utils.metric import accuracy
+
 
 from ..Basetask import BaseTask  # 注意：你给出的BaseTask可能在 .../task/BaseTask.py 文件中
 from dataset.DASBM_GraphCls.dasbmdataset import DASBMDataset  # 也可能是 from dataset import DASBMDataset
@@ -235,8 +237,10 @@ class SemiNodeCls(BaseTask):
         elif self.model_param["model"] == 'dhypr':
             labels = train_dataset["labels"].to(device).long()  # 确保 labels 是 Long 类型
             out = model(x, edge_index)
+        elif self.model_param["model"] == 'pace_vae':
+            out = model(x,edge_index, idx_bool, idx, k=1)
         else:
-            out = model(x, edge_index)    
+            out = model(x,edge_index)    
 #       # loss = F.nll_loss(out, train_dataset["labels"][st:end])
 #         loss = self.loss_func(out[train_dataset["index"]-1], train_dataset["labels"].to(device).long()) # [batch_size, num_classes]
         # # 打印 out 和 labels 的形状
@@ -351,6 +355,8 @@ class SemiNodeCls(BaseTask):
         elif self.model_param["model"] == 'digcn':
             edge_weight = eval_dataset["edge_weight"].to(device)
             out = model(x,edge_index,edge_weight)
+        elif self.model_param["model"] == 'pace_vae':
+            out = model(x,edge_index, idx_bool,idx, k=1)
         else:
             out = model(x,edge_index)
         loss = self.loss_func(out[eval_dataset["index"]-len(self.train_idx)], eval_dataset["labels"].to(device))

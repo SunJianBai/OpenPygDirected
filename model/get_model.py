@@ -1,7 +1,7 @@
-
 from model.a2dug import A2DUG
 from model.Dirgnn import DirGNN
-from model.dagformer import DAGNN
+# from model.dagformer import DAGNN
+from model.dagnn import DAGNN
 from model.dgcn import DGCN
 from model.dhypr import D_HYPR
 from model.digae import DirectedGAE
@@ -10,6 +10,7 @@ from model.digrac import DIGRAC
 from model.dirgat import DirGAT
 from model.dirgcn import DirGCN
 from model.dirsage import DirSage
+from model.dvae import DVAE
 from model.edGNN import ACTIVATIONS
 # from model.edGNN import ACTIVATIONS
 from model.gat import GAT
@@ -151,6 +152,13 @@ def get_model(model_name, dictArgs = None, cmdParseArgs = None, *targs, **kwargs
             #       num_layers=args.dagnn_layers, bidirectional=args.bidirectional,
             #       out_wx=args.dagnn_out_wx > 0, out_pool_all=args.dagnn_out_pool_all, out_pool=args.dagnn_out_pool,
             #       dropout=args.dagnn_dropout, abs_pe=args.pe, dag_attention=args.dag_attention, SAT=args.SAT, gps=args.gps)
+    elif model_name =='dagnn':
+        model = DAGNN(num_vocab=dictArgs['n'], max_seq_len=dictArgs['m'], emb_dim=cmdParseArgs.emb_dim,
+                    hidden_dim=cmdParseArgs.emb_dim, encoder=targs[0],
+                    w_edge_attr=cmdParseArgs.dagnn_wea, num_layers=cmdParseArgs.dagnn_layers, bidirectional=cmdParseArgs.dagnn_bidir,
+                    agg=cmdParseArgs.dagnn_agg, mapper_bias=cmdParseArgs.dagnn_mapper_bias > 0,
+                    out_wx=cmdParseArgs.dagnn_out_wx > 0, out_pool_all=cmdParseArgs.dagnn_out_pool_all, out_pool=cmdParseArgs.dagnn_out_pool,
+                    dropout=cmdParseArgs.dagnn_dropout, num_class=dictArgs['numclass'])
     elif model_name =='digrac':  #用于图聚类任务
         model = DIGRAC(
             nfeat=dictArgs['nfeat'],              # 节点特征维度
@@ -194,5 +202,15 @@ def get_model(model_name, dictArgs = None, cmdParseArgs = None, *targs, **kwargs
             START_TYPE = dictArgs['pace_vae_ST'],
             END_TYPE = dictArgs['pace_vae_ET'],
             START_SYMBOL = dictArgs['pace_vae_SS'],
+        )
+    elif model_name == "dvae":
+        model = DVAE(
+            max_n=dictArgs['max_n'],
+            nvt=dictArgs.get('nvt'),
+            START_TYPE=dictArgs.get('START_TYPE',0),
+            END_TYPE=dictArgs.get('END_TYPE',1),
+            hs=dictArgs.get('hs'),
+            nz=dictArgs.get('nz'),
+            bidirectional=dictArgs.get('bidirectional', False),
         )
     return model

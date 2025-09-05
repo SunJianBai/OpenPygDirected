@@ -6,12 +6,16 @@ from random import shuffle
 import torch
 from tqdm import tqdm
 import torch.nn.functional as F
+from torch import nn, optim
 from torch_geometric.data import Data
 from torch_geometric.loader import DataLoader
-
+from igraph import Graph
+import igraph
 # 根据你的实际项目结构，引入所需的基类和模块
 from config.Config import BaseConfig
+from data.dagutils import decode_BN_to_igraph
 from model.utils import add_order_info
+from task.utils.utils import pyg_data_to_igraph
 # from data.utils import dirgraph_collate #临时有问题了
 from ..utils.metric import accuracy
 
@@ -30,6 +34,9 @@ from torch_sparse import SparseTensor, matmul, set_diag
 
 from typing import List, Union
 from scipy.sparse import csr_matrix,csc_matrix
+from igraph import Graph
+
+
 
 class NA(BaseTask):
 
@@ -37,12 +44,19 @@ class NA(BaseTask):
         super().__init__(logger, dataset, config_parameter)
         self.loss_func = torch.nn.MSELoss(reduction='sum')
         seed_everything(self.task_param["seed"]) if "seed" in self.task_param else None # task_param、model_param、data_param均自父类BaseTask继承而来
-        
-        self.train_data = self.dataset.data[:int(self.dataset.g_num*0.9)]
-        self.test_data = self.dataset.data[int(self.dataset.g_num*0.9):]
+
+        # 2. 数据集划分
+        total_num = self.dataset.g_num
+        train_end = int(total_num * 0.8)
+        valid_end = int(total_num * 0.9)
+        self.train_data = self.dataset.data[:train_end]
+        self.val_data   = self.dataset.data[train_end:valid_end]
+        self.test_data  = self.dataset.data[valid_end:]
+
+        # 3. 模型参数初始化
         self.model_param['emb_dim'] = self.dataset.num_vertex_type+2 #在这里通过读取数据集的类别来初始化模型的输出维度
         self.model_param["max_n"] = self.dataset.max_n #在这里通过数据集来初始化模型的输入维度
-        self.model_param["nvt"]= self.dataset.num_vertex_type
+        self.model_param["nvt"]= self.dataset.num_vertex_type + 2
         self.model = get_model(self.model_param["model"], self.model_param)
         self.model = self.model.to( self.task_param['device'])
         
@@ -52,11 +66,18 @@ class NA(BaseTask):
             lr=self.task_param["lr"],
             weight_decay=self.task_param["weight_decay"]
         )
-        
+        if self.task_param["predictor"]:
+            predictor = nn.Sequential(
+                    nn.Linear(self.model_param["nz"], self.model_param["hs"]), 
+                    nn.Tanh(), 
+                    nn.Linear(self.model_param["hs"], 1)
+                    )
+            self.model.predictor = predictor
+            self.model.mseloss = nn.MSELoss(reduction='sum')
 
     def run(self):
         
-        
+        best_acc_valid=0
 
         num_epochs = self.task_param['epochs']
 
@@ -74,13 +95,13 @@ class NA(BaseTask):
 
             _, acc_valid, pred_rms = self.test(
                 self.model,
-                self.valid_dataset,
+                self.val_data,
                 self.task_param['device']
             )
 
             _, acc_test, pred_rms = self.test(  # 这里是test部分，其执行步骤与eval部分一致
                 self.model,
-                self.test_dataset,
+                self.test_data,
                 self.task_param['device']
             )
             epoch_time = time.time() - t
@@ -112,43 +133,58 @@ class NA(BaseTask):
         recon_loss = 0
         kld_loss = 0
         pred_loss = 0
+
         train_dataset = DataLoader(train_dataset, shuffle=True)
-        # shuffle(train_dataset)
-        pbar = tqdm(train_dataset)
+        pbar = tqdm(train_dataset)   # 用于显示进度条
         g_batch = []
         y_batch = []
+
         for i, g in enumerate(pbar):
-            # g = Data(x=x, edge_index=edge_index)
-            # if model.startswith('SVAE'):  # for SVAE, g is tensor
-            #     g = g.to(device)
-            y = g.y
-            g = add_order_info(g)
+            if self.model_param["model"] == "dvae":
+                y = g.y.item() if isinstance(g.y, torch.Tensor) else g.y
+                g = pyg_data_to_igraph(g)
+            else:  # 其他模型在在这里改动
+                y = g.y
+                g = add_order_info(g)
+
             g_batch.append(g)
             y_batch.append(y)
+            # print("y:", y)
+            # print("g:", g)
             if len(g_batch) == batch_size or i == len(train_dataset) - 1:
                 optimizer.zero_grad()
                 g_batch = model._collate_fn(g_batch)
-                # if args.all_gpus:  # does not support predictor yet
-                #     loss = net(g_batch).sum()
-                #     pbar.set_description('Epoch: %d, loss: %0.4f' % (epoch, loss.item()/len(g_batch)))
-                #     recon, kld = 0, 0
-                # else:
+
                 mu, logvar = model.encode(g_batch)
                 loss, recon, kld = model.loss(mu, logvar, g_batch)
-                y_batch = torch.FloatTensor(y_batch).unsqueeze(1).to(device)
-                y_pred = model.predictor(mu)
-                pred = self.loss_func(y_pred, y_batch)
-                loss += pred
-                pbar.set_description('Epoch: %d, loss: %0.4f, recon: %0.4f, kld: %0.4f, pred: %0.4f'\
-                        % (epoch, loss.item()/len(g_batch), recon.item()/len(g_batch), 
-                        kld.item()/len(g_batch), pred/len(g_batch)))
+
+                if self.model_param["model"] == "dvae":
+                    y_batch = torch.tensor(y_batch, dtype=torch.float).unsqueeze(1).to(device)
+                else:    # 其他模型在在这里改动
+                    y_batch = torch.FloatTensor(y_batch).unsqueeze(1).to(device)
+
+                if self.task_param["predictor"]:
+                    y_pred = model.predictor(mu)
+                    pred = model.mseloss(y_pred, y_batch)
+                    loss += pred
+                    pbar.set_description('Epoch: %d, loss: %0.4f, recon: %0.4f, kld: %0.4f, pred: %0.4f'\
+                            % (epoch, loss.item()/len(g_batch), recon.item()/len(g_batch), 
+                            kld.item()/len(g_batch), pred/len(g_batch)))
+                else:
+                    pbar.set_description('Epoch: %d, loss: %0.4f, recon: %0.4f, kld: %0.4f' % (
+                                     epoch, loss.item()/len(g_batch), recon.item()/len(g_batch), 
+                                     kld.item()/len(g_batch)))
+
                 loss.backward()                
                 train_loss += float(loss)
                 recon_loss += float(recon)
                 kld_loss += float(kld)
-                pred_loss += float(pred)
+                if self.task_param["predictor"]:
+                    pred_loss += float(pred)
                 optimizer.step()
-        
+                g_batch = []
+                y_batch = []
+
         return train_loss, recon_loss, kld_loss
 
 
@@ -201,35 +237,59 @@ class NA(BaseTask):
         self.logger.info("========================================================\n")
         
     def test(self, model, test_data, device):
-    # test recon accuracy
+        # test recon accuracy
         model.eval()
-        infer_batch_size=128
+        infer_batch_size = 128
         encode_times = 10
         decode_times = 10
         Nll = 0
         pred_loss = 0
         n_perfect = 0
+
         print('Testing begins...')
         pbar = tqdm(test_data)
         g_batch = []
         y_batch = []
-        for i, (g, y) in enumerate(pbar):
-            if model.startswith('SVAE'):
-                g = g.to(device)
+
+        for i, g in enumerate(pbar):
+            if self.model_param["model"] == "dvae":
+                y = g.y.item() if isinstance(g.y, torch.Tensor) else g.y
+                g = pyg_data_to_igraph(g)
+            else:
+                y = g.y
+                g = add_order_info(g)
+
             g_batch.append(g)
             y_batch.append(y)
+
             if len(g_batch) == infer_batch_size or i == len(test_data) - 1:
-                g = model._collate_fn(g_batch)
-                mu, logvar = model.encode(g)
-                _, nll, _ = model.loss(mu, logvar, g)
+                g_input = model._collate_fn(g_batch)
+                mu, logvar = model.encode(g_input)
+                _, nll, _ = model.loss(mu, logvar, g_input)
+
                 pbar.set_description('nll: {:.4f}'.format(nll.item()/len(g_batch)))
                 Nll += nll.item()
+
+                if self.task_param["predictor"]:
+                    y_batch_tensor = torch.tensor(y_batch, dtype=torch.float).unsqueeze(1).to(device)
+                    y_pred = model.predictor(mu)
+                    pred = model.mseloss(y_pred, y_batch_tensor)
+                    pred_loss += float(pred)
+
                 g_batch = []
                 y_batch = []
+
         Nll /= len(test_data)
-        pred_loss /= len(test_data)
-        pred_rmse = math.sqrt(pred_loss)
+
+        if self.task_param["predictor"]:
+            pred_loss /= len(test_data)
+            pred_rmse = math.sqrt(pred_loss)
+        else:
+            pred_rmse = 0.0
+
         acc = n_perfect / (len(test_data) * encode_times * decode_times)
-        print('Test average recon loss: {0}, recon accuracy: {1:.4f}, pred rmse: {2:.4f}'.format(
+
+        print('Test average recon loss: {0:.4f}, recon accuracy: {1:.4f}, pred rmse: {2:.4f}'.format(
             Nll, acc, pred_rmse))
+
         return Nll, acc, pred_rmse

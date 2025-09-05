@@ -42,11 +42,13 @@ POOLINGS = [P_MEAN, P_MAX, P_ATTN, P_ADD]
 
 class DAGNN(nn.Module):
 
-    def __init__(self, emb_dim, hidden_dim,
+    def __init__(self, num_vocab, max_seq_len, emb_dim, hidden_dim,
                  num_rels=2, w_edge_attr=False, num_layers=2, bidirectional=True, mapper_bias=True,  # bias only for DVAE simulation
                  agg_x=False, agg="attn_h", out_wx=False, out_pool_all=True, out_pool=P_MAX, encoder=None, dropout=0.0,
                  word_vectors=None, emb_dims=[], activation=None, num_class=2, recurr=1):
         super().__init__()
+        self.num_vocab = num_vocab
+        self.max_seq_len = max_seq_len
         self.num_class = num_class
 
         if agg_x and hidden_dim < emb_dim:
@@ -125,6 +127,16 @@ class DAGNN(nn.Module):
         # self.activation = init_activation(activation, out_dim)
 
         # OGB
+        if self.num_class > 0:  # classification
+            self.graph_pred_linear = torch.nn.Linear(self.out_hidden_dim, self.num_class)
+        else:
+            self.graph_pred_linear_list = torch.nn.ModuleList()
+            if self.num_vocab == 1:  # regression
+                self.graph_pred_linear_list.append(torch.nn.Sequential(
+                    torch.nn.Linear(self.out_hidden_dim, self.num_vocab), torch.nn.ReLU()))
+            else:
+                for i in range(max_seq_len):
+                    self.graph_pred_linear_list.append(torch.nn.Linear(self.out_hidden_dim, self.num_vocab))
 
         self.graph_pred_linear = torch.nn.Linear(self.out_hidden_dim, self.num_class)
 

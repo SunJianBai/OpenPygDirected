@@ -11,6 +11,9 @@ import networkx as nx
 from torch import LongTensor
 from torch_sparse import SparseTensor
 
+import igraph
+
+
 def instance2item(var):
     return_var = None
     if isinstance(var, torch.Tensor):
@@ -243,3 +246,15 @@ def compute_chebyshev_laplacians(adj: sp.spmatrix, K: int):
     L_img = [SparseTensor.from_scipy(sp.csr_matrix(mat.shape)) for mat in Ls]  # imaginary 为全零
 
     return L_real, L_img
+
+
+
+def pyg_data_to_igraph(data):
+    x = data.x.squeeze().tolist()
+    edge_index = data.edge_index
+    g = igraph.Graph(directed=True)
+    g.add_vertices(len(x))
+    g.vs['type'] = x
+    edges = list(zip(edge_index[0].tolist(), edge_index[1].tolist()))
+    g.add_edges(edges)
+    return g

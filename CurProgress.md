@@ -105,9 +105,9 @@
 
 ## DAG 数据集
 
-* [ ] **NA**
-* [ ] **BN**
-* [ ] **OGBG-CODE2**
+* [X] **NA**
+* [X] **BN**
+* [X] **OGBG-CODE2**
 * [ ] **Self-citation**
 * [ ] DASBM(DAG SBM)
 
@@ -144,8 +144,8 @@
 * [ ] **token prediction task  (TOK)  (令牌预测)**
   * [ ] **DAGNN [ https://github.com/vthost/DAGNN](https://github.com/vthost/DAGNN)**
   * [ ] **PACE [ https://github.com/zehao-dong/PACE](https://github.com/zehao-dong/PACE)**
-* [ ] **Link Prediction (LP) (链路预测)**
-  * [ ] **DAGNN [ https://github.com/vthost/DAGNN](https://github.com/vthost/DAGNN)**
+* [X] **Link Prediction (LP) (链路预测)**
+  * [X] **DAGNN [ https://github.com/vthost/DAGNN](https://github.com/vthost/DAGNN)**
 * [ ] **Node Classification (节点分类)**
   * [ ] DAG-attention [https://github.com/LUOyk1999/DAGformer](https://github.com/LUOyk1999/DAGformer)
 * [ ] **Graph Classification （图分类）**
@@ -153,14 +153,14 @@
 * [ ] **Network Diffusion Estimation  （网络扩散估计）**
 * [ ] **Source Identification （源识别）**
 * [ ] Graph Regression  （图回归）
-* [ ] **NA（Neural Architecture）**
+* [ ] neural architecture search（NA）：自动设计神经网络架构
   * [ ] **DAGNN [ https://github.com/vthost/DAGNN](https://github.com/vthost/DAGNN)**
-  * [ ] **D-VAE [https://github.com/muhanzhang/D-VAE](https://github.com/muhanzhang/D-VAE)**
+  * [X] **D-VAE [https://github.com/muhanzhang/D-VAE](https://github.com/muhanzhang/D-VAE)**
   * [ ] DAG-attention [https://github.com/LUOyk1999/DAGformer](https://github.com/LUOyk1999/DAGformer)
   * [ ] **PACE [ https://github.com/zehao-dong/PACE](https://github.com/zehao-dong/PACE)**
-* [ ] **BN（Bayesian Network）**
+* [ ] **BN（Bayesian Network）：从观测数据中学习底层贝叶斯网络的结构**
   * [ ] **DAGNN [ https://github.com/vthost/DAGNN](https://github.com/vthost/DAGNN)**
-  * [ ] **D-VAE [https://github.com/muhanzhang/D-VAE](https://github.com/muhanzhang/D-VAE)**
+  * [X] **D-VAE [https://github.com/muhanzhang/D-VAE](https://github.com/muhanzhang/D-VAE)**
   * [ ] **PACE [ https://github.com/zehao-dong/PACE](https://github.com/zehao-dong/PACE)**
 
 | **论文**                                                    | **链接**                        | **数据集**                                                                | **下游任务**                                                                | **模型**              | **代码链接**                           | **分类**        |

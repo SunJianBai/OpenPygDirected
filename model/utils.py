@@ -1426,12 +1426,12 @@ def add_order_info(graph):
     ei2 = torch.LongTensor([list(graph.edge_index[1]), list(graph.edge_index[0])])
     layers2 = torch.stack([top_sort(ei2, graph.num_nodes), ns], dim=0)
 
-    graph_size=graph.num_nodes
-    edge_index=graph.edge_index
+    graph_size = graph.num_nodes
+    edge_index = graph.edge_index
     node_ids = np.arange(graph_size, dtype=int)
     node_order = np.zeros(graph_size, dtype=int)
     unevaluated_nodes = np.ones(graph_size, dtype=bool)
-    # print(unevaluated_nodes,edge_index[0],edge_index[1])
+
     parent_nodes = edge_index[0]
     child_nodes = edge_index[1]
 
@@ -1439,6 +1439,7 @@ def add_order_info(graph):
     while unevaluated_nodes.any():
         # Find which parent nodes have not been evaluated
         unevaluated_mask = unevaluated_nodes[parent_nodes]
+
         # Find the child nodes of unevaluated parents
         unready_children = child_nodes[unevaluated_mask]
 
@@ -1450,7 +1451,7 @@ def add_order_info(graph):
         unevaluated_nodes[nodes_to_evaluate] = False
 
         n += 1
-    
+
     pe = torch.from_numpy(node_order).long()
     graph.abs_pe = pe
     data_new = Data(x=graph.x, edge_index=graph.edge_index)
@@ -1479,7 +1480,7 @@ def add_order_info(graph):
     # print(neighborhood)
 
     # DAG mask
-    max_num_nodes = 8
+    max_num_nodes = num_nodes  # 动态调整大小
     mask_rc = torch.tensor([]).new_zeros(max_num_nodes, max_num_nodes).bool()
     for index1 in range(num_nodes):
         ne_idx = edge_index_dag[0] == index1
@@ -1488,12 +1489,15 @@ def add_order_info(graph):
         ne_idx_inverse = edge_index_dag[1] == index1
         le_idx_inverse = ne_idx_inverse.nonzero(as_tuple=True)[0]
         lp_edge_index_inverse = edge_index_dag[0, le_idx_inverse]
-        mask_r=torch.tensor([]).new_zeros(max_num_nodes).bool()
-        mask_r[lp_edge_index] = True
-        mask_r[lp_edge_index_inverse] = True
-        mask_rc[index1] = ~ mask_r
-    graph.mask_rc = mask_rc
 
+        mask_r = torch.tensor([]).new_zeros(max_num_nodes).bool()
+        valid_indices = lp_edge_index[lp_edge_index < max_num_nodes]  # 边界检查
+        mask_r[valid_indices] = True
+        valid_indices_inverse = lp_edge_index_inverse[lp_edge_index_inverse < max_num_nodes]  # 边界检查
+        mask_r[valid_indices_inverse] = True
+        mask_rc[index1] = ~mask_r
+
+    graph.mask_rc = mask_rc
     graph.__setattr__("bi_layer_index", torch.stack([layers, layers2], dim=0))
     return graph
 

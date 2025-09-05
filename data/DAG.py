@@ -12,20 +12,32 @@ class DAG:
     r"""A data object describing a  directed graph.
 
     Args:
-        x (Tensor, optional): Node feature matrix with shape :obj:`[num_nodes,
-            num_node_features]`. (default: :obj:`None`)
-        edge_index (LongTensor, optional): Graph connectivity in COO format
-            with shape :obj:`[2, num_edges]`. (default: :obj:`None`)
-        edge_weight (Tensor, optional): Edge weights with shape
-            :obj:`[num_edges,]`. (default: :obj:`None`)
-        y (Tensor, optional): Graph-level or node-level ground-truth labels
-            with arbitrary shape. (default: :obj:`None`)
-        init_data (Data, optional): Initial data object, whose attributes will be inherited. (default: :obj:`None`)
-        **kwargs (optional): Additional attributes.
+        x (Tensor, optional): 节点特征矩阵，可选参数，用于存储节点特征信息。
+            形状为[num_nodes, num_node_features]，默认值为None。
+        edge_index (LongTensor, optional): 图的连接关系，以COO格式存储，
+            形状为[2, num_edges]，默认值为None。
+        edge_weight (Tensor, optional): 边的权重值，形状为[num_edges,]，
+            默认值为None。
+        y (Tensor, optional): 图级别或节点级别的真实标签数据，
+            可以是任意形状，默认值为None。
+        init_data (Data, optional): 初始数据对象，用于继承其属性，
+            默认值为None。
+        **kwargs (optional): 其他附加属性。
     """
 
     def __init__(self, name, 
                   init_data: Optional[Data] = None, **kwargs):
+        """
+        DAG类的构造函数。
+
+        参数:
+            name (str): DAG的名称。
+            init_data (Optional[Data]): 可选的数据对象。
+            **kwargs: 其他关键字参数。
+
+        返回值:
+            无。
+        """
         super().__init__()
         self.name = name
 
@@ -35,6 +47,9 @@ class DAG:
         self.g_num = self.data.y.shape[0]
         self.START_TYPE = 0 
         self.END_TYPE = 1
+        """
+        根据DAG的名称设置不同的顶点类型数和最大节点数。
+        """
         if self.name == 'NA_6':
             self.num_vertex_type =6
             self.max_n = 8
