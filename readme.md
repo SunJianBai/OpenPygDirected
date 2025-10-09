@@ -1,146 +1,160 @@
+# OpenPygDirected
 
-# 核心功能点
+## 项目简介
 
-- 1兼容PYG框架
-- 2补充DAG-GNN和DAG数据集（图级别任务）
-- 3结构化的超参数配置：(用py文件进行超参数配置、调参和管理，灵活方便、清晰)
-- 4超参数调优框架集成，demo中展示了集成ray_tune框架的方法，让实验的run和tune共用一套训练流程和超参数配置。    
-- 5模块化预处理：将部分模型需要的特定预处理过程和数据集的统一预处理过程分离。适用于部分DAG-GNN、位置编码、子图级别特征提取的神经网络模块的预处理，让用户在新的数据集上应用这些模型时不需要手动去修改数据集类的preprocess过程，增强框架的可扩展性。
+OpenPygDirected 是一个面向有向图与有向无环图（DAG）任务的图机器学习开源框架，兼容 PyTorch Geometric (PyG) 生态，支持多种有向图/有向无环图数据集与模型，具备灵活的超参数配置、模块化预处理、实验自动化等特性，适用于图分类、节点分类、链路预测、图聚类等任务。
 
-# demo讲解
+## 目录结构
 
-现有的框架demo已经实现了核心功能点中的1,3,4,5并且可以在MalNetTiny这个有向图图分类任务上进行完整的实验流程。
-核心功能点2已经给出了demo接口，但是还没有可以跑的实验流程，具体的实现可以参考jzshe的Rethinking Positional Encodings for Directed Graphs代码仓库。
-
-下面说明已有demo的组织逻辑和用法：
 ```
-./OpenPygDirected/
-├── config
-│   ├── Config.py
-│   └── __init__.py
-├── data
-│   ├── BaseDataset.py
-│   ├── DirectedData.py
-│   ├── feature
-│   │   ├── dirDegree.py
-│   │   └── __init__.py
-│   ├── __init__.py
-│   └── split
-├── dataset
-│   ├── DASBM_GraphCls
-│   │   ├── data
-│   │   ├── dataset.py
-│   │   └── data_util
-│   ├── __init__.py
-│   ├── MalNetTiny
-│   │   ├── data
-│   │   └── maldataset.py
-│   └── webkb
-│       └── cornell
-├── examples
-│   ├── confdict
-│   │   ├── config_DASBM_runs_graphcls.py
-│   │   ├── config_MalNetTiny_runs_graphcls.py
-│   │   └── config_MalNetTiny_tune_graphcls.py
-│   ├── graphCls_main.py
-│   ├── maintune.log
-│   ├── run_semisupnodecls.json
-│   └── semisupnodecls_main.py
+OpenPygDirected/
 ├── __init__.py
-├── model
-│   ├── BaseModel.py
-│   ├── dagnn
-│   │   ├── dagnnPreprocessor.py
-│   │   └── dagnn.py
-│   ├── dirgnn
-│   │   ├── __init__.py
-│   │   └── src
-│   ├── get_model.py
-│   ├── __init__.py
-│   └── modelPreprocess.py
-├── readme.md
-├── task
-│   ├── GraphCls.py
-│   ├── __init__.py
-│   ├── SemiSupNodeCls.py
-│   └── Task.py
-├── temtest
-│   └── MalNetTiny.py
-└── utils
-    ├── deterministic.py
-    ├── __init__.py
-    └── tuneparamparse.py
+├── 4.26 ~ 5.2.md         # 进展记录
+├── CurProgress.md        # 当前进度
+├── demoflow.py           # 理想化工作流示例
+├── example_dag_*.py      # 各类DAG任务示例
+├── example_dig_*.py      # 各类有向图任务示例
+├── examplerag.py         # RAG示例
+├── extractdata.py        # 数据提取脚本
+├── logger.py             # 日志工具
+├── main_graph.py         # 图级任务主入口
+├── main_node.py          # 节点级任务主入口
+├── print.py              # 打印工具
+├── test.py               # 测试脚本
+├── config/               # 配置相关
+│   ├── Config.py         # 配置加载主类
+│   ├── dag/ dig/         # 子配置
+├── data/                 # 数据集加载与处理
+│   ├── BaseDataset.py    # 数据集基类
+│   ├── DirectedData.py   # 有向图数据集
+│   ├── ...               # 多个数据集处理脚本
+│   └── feature/          # 特征工程
+├── dataset/              # 数据集文件夹（原始/处理后）
+│   ├── MalNetTiny/ ...   # 多个子数据集
+├── examples/             # 实验与配置示例
+│   ├── confdict/         # 配置文件示例
+│   ├── graphCls_main.py  # 图分类主脚本
+│   └── semisupnodecls_main.py # 半监督节点分类主脚本
+├── graphClustering/      # 图聚类相关
+├── log/                  # 日志输出
+├── logger/               # 详细日志分模块
+├── model/                # 各类模型与预处理
+│   ├── BaseModel.py      # 模型基类
+│   ├── dagnn.py ...      # 多种有向图模型
+├── results/              # 实验结果
+├── task/                 # 任务定义
+│   ├── GraphCls.py       # 图分类任务
+│   ├── SemiSupNodeCls.py # 半监督节点分类
+│   └── Basetask.py       # 任务基类
+├── temtest/              # 临时测试
+├── test/                 # 测试用例
+└── utils/                # 工具函数
 ```
 
-基本结构如上，以MalNetTiny实验为例说明各个模块的用法：
-task/目录下的Task.py中的BaseTask是下游任务的基类，展示了基类需要实现的接口。
-GraphCls.py中的GraphCls是继承于BaseTask的具体下游任务类，代表图分类任务的实现。
+## 主要功能
 
-## config配置文件使用
+- 兼容 PyTorch Geometric (PYG) 框架，支持其数据格式与生态
+- 支持多种有向图/有向无环图数据集的加载与统一处理
+- 支持 DAG-GNN、DAG数据集等有向无环图任务
+- 灵活的 py 文件超参数配置，支持条件、注释、变量
+- 集成 Ray Tune 等超参数自动调优框架
+- 支持模块化预处理，便于扩展新模型/新特征
+- 支持图分类、节点分类、链路预测、图聚类等多种任务
+- 详细日志与结果输出，便于复现实验
 
-GraphCls类根据配置文件字典config_parameter,config/Config.py中的BaseConfig类是一个字典的包装器，用于动态导入一个py文件，并且将其中的config_dict作为配置字典，其访问方式和普通字典相同。
-初始化时指定要导入的py配置文件路径即可。
-配置文件示例包括：
-dgbenchmark/OpenPygDirected/examples/confdict/config_MalNetTiny_tune_graphcls.py
-dgbenchmark/OpenPygDirected/examples/confdict/config_MalNetTiny_runs_graphcls.py
-其核心点是一个config_dict字典，其中必须包含"task_param"， "model_param"，"data_param"这3个键，对应的值也是字典。
-可以使用注释，以及中间变量、条件语句来构造合适的配置文件，所有的配置全部由配置文件给出
+## 安装与环境依赖
 
-## GraphCls实验运行
+1. 推荐 Python 3.8+，建议使用虚拟环境
+2. 安装 PyTorch、PyTorch Geometric 及相关依赖：
 
-运行前请指定py配置文件路径
-打开dgbenchmark/OpenPygDirected/examples/graphCls_main.py文件
-找到下面的位置,将conf_file_name改为你要运行的配置文件名
+```bash
+pip install torch torchvision torchaudio
+pip install torch-geometric
+# 其他依赖
+pip install ray tqdm scikit-learn igraph
 ```
-if __name__ == "__main__":
-    # 假设你已有相应的 DASBMConfig，或直接用 BaseConfig
-# 获取当前文件所在的路径
-    current_dir = os.path.dirname(os.path.abspath(__file__))
-    config = BaseConfig(root_dir=current_dir)
-    conf_file_name = "config_MalNetTiny_runs_graphcls.py"
-```
-然后执行下列命令运行实验
-cd OpenPygDirected/examples
+
+3. 若需 CUDA 支持，请根据显卡和 PyTorch 官网指引安装对应版本
+
+## 快速开始
+
+以 MalNetTiny 图分类任务为例：
+
+1. 配置实验参数
+
+编辑 `examples/confdict/config_MalNetTiny_runs_graphcls.py`，设置好 `config_dict` 字典（包含 task_param, model_param, data_param）。
+
+2. 运行主脚本
+
+```bash
+cd examples
 python graphCls_main.py
+```
+
+3. 查看日志与结果
+
+日志与结果会输出到 `log/`、`results/` 等目录。
+
+## 配置文件说明
+
+所有实验参数均通过 py 文件配置，示例：
+
+```python
+config_dict = {
+	"task_param": {"epochs": 100, "seed": 42},
+	"model_param": {"hidden_dim": 64, "num_layers": 3},
+	"data_param": {"dataset": "MalNetTiny"}
+}
+```
+
+可在配置文件中使用变量、条件、注释等 Python 语法。
+
+## 数据集说明
+
+支持多种有向图/有向无环图数据集，统一封装为 PyG Data 格式，部分数据集支持自动下载。
+
+数据集相关代码位于 `data/`、`dataset/` 文件夹。
+
+## 主要模块说明
+
+- `config/`：配置加载与管理
+- `data/`：数据集加载、预处理、特征工程
+- `dataset/`：原始/处理后数据集文件夹
+- `model/`：模型定义、预处理、训练
+- `task/`：任务定义（图分类、节点分类等）
+- `examples/`：实验主脚本与配置
+- `utils/`：通用工具函数
+
+## 典型用法示例
+
+### 1. 加载数据集并查看基本信息
+
+```python
+from data.BaseDataset import BaseDataset
+dataset = BaseDataset(name="MalNetTiny")
+print(len(dataset))
+print(dataset[0])
+```
+
+### 2. 运行图分类任务
+
+```python
+from task.GraphCls import GraphCls
+from config.Config import BaseConfig
+config = BaseConfig(root_dir="examples/confdict", conf_file_name="config_MalNetTiny_runs_graphcls.py")
+task = GraphCls(config)
+task.run()
+```
+
+### 3. 超参数自动调优
+
+```python
+from ray import tune
+# 参考 examples/confdict/config_MalNetTiny_tune_graphcls.py
+# 直接运行主脚本即可自动调参
+```
 
 
-运行实验时，GraphCls根据传入的配置文件字典config_parameter来执行。
-若launch_mode=0则直接执行run，launch_mode=1则执行runs_norm，launch_mode=2则执行tune。
+## 致谢
 
-### run
-
-初始化相应的模型，读取相应的数据集，并对数据集执行模型相关的预处理，然后循环执行train和eval的流程epochs次。
-
-### runs_norm
-
-多次调用run，算运行结果的平均和方差，每次run使用的随机数种子seed不同
-
-### tune
-
-通过dgbenchmark/OpenPygDirected/examples/confdict/config_MalNetTiny_tune_graphcls.py中指定的hp.choice("hidden_dim", [8,16])超参数搜索空间自动实例化多个trial，由ray_tune框架根据验证集上评估指标"acc_valid"执行调参中的动态剪枝，即提前终止一些训练时acc_valid很差的trial，其他trial会得到完整的训练，最终通过best_acc_valid来确定最好的trial，并且根据这个trial对象找到acc_test_when_best_valid作为测试集上的汇报结果。
-
-## 模块化预处理
-
-demo中的MalNetTiny数据集来源于PYG，但是它没有节点特征，我们利用BaseDataset进行封装，并且给它加上了出度、入度作为特征，见dgbenchmark/OpenPygDirected/dataset/MalNetTiny/maldataset.py
-
-BaseDataset是对`LIST[PYG.Data]`的包装，它的优势在于允许用户直接修改内部的Data(图对象),便于在加载好数据集以后根据模型的要求执行特定的预处理过程，从而达到模块化预处理的效果。PYG自带的InmemoryDataset不允许用户直接修改其内部的data属性(因为用户只能从中取出Data对象的浅拷贝，所以data.new_attr = new_value是无效的),而BaseDataset是允许用户直接修改data属性的。
-
-继承于BaseModel的dagnn就用了这种机制，为要用的数据集加上MPNN时需要的拓扑排序信息。
-见：
-dgbenchmark/OpenPygDirected/nn/BaseModel.py
-dgbenchmark/OpenPygDirected/nn/dagnn
-
-# 需要修改部分
-
-## 数据集部分
-
-data只用来存放原始数据集，以及将原始数据集加载为统一图对象的函数
-dataset用来存放每个原始数据集对应的统一图对象，以及对统一图对象进行处理的函数
-添加login功能
-task的run函数是否包含太多工作，应当把初始化工作迁到task的init函数中
-demoflow展示理想化工作流
-
-## 工作重点
-重点区分有向图和有向无环图
-有向无环图特殊的下游任务
-dsbm
+本项目参考并集成了 PyTorch Geometric、DAG-GNN、Ray Tune 等开源项目，感谢相关社区的贡献。

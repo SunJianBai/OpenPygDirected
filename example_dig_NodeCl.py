@@ -31,7 +31,7 @@ if __name__ == "__main__":
     #parser.add_argument('--model_name', type=str, default="gcn", help='dataset name (default:cora)')
 
     args = parser.parse_args()
-
+  
     #日志部分
     now_time = datetime.datetime.now()
     log_dir = osp.join("logger", "nodeclassification",config["model_param"]["model"], args.dataset)
