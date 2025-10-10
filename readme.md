@@ -64,17 +64,7 @@ OpenPygDirected/
 
 ## 安装与环境依赖
 
-1. 推荐 Python 3.8+，建议使用虚拟环境
-2. 安装 PyTorch、PyTorch Geometric 及相关依赖：
 
-```bash
-pip install torch torchvision torchaudio
-pip install torch-geometric
-# 其他依赖
-pip install ray tqdm scikit-learn igraph
-```
-
-3. 若需 CUDA 支持，请根据显卡和 PyTorch 官网指引安装对应版本
 
 ## 快速开始
 
@@ -90,7 +80,6 @@ pip install ray tqdm scikit-learn igraph
 cd examples
 python graphCls_main.py
 ```
-
 3. 查看日志与结果
 
 日志与结果会输出到 `log/`、`results/` 等目录。
@@ -106,7 +95,6 @@ config_dict = {
 	"data_param": {"dataset": "MalNetTiny"}
 }
 ```
-
 可在配置文件中使用变量、条件、注释等 Python 语法。
 
 ## 数据集说明
@@ -135,7 +123,6 @@ dataset = BaseDataset(name="MalNetTiny")
 print(len(dataset))
 print(dataset[0])
 ```
-
 ### 2. 运行图分类任务
 
 ```python
@@ -145,7 +132,6 @@ config = BaseConfig(root_dir="examples/confdict", conf_file_name="config_MalNetT
 task = GraphCls(config)
 task.run()
 ```
-
 ### 3. 超参数自动调优
 
 ```python
@@ -153,8 +139,6 @@ from ray import tune
 # 参考 examples/confdict/config_MalNetTiny_tune_graphcls.py
 # 直接运行主脚本即可自动调参
 ```
-
-
 ## 致谢
 
 本项目参考并集成了 PyTorch Geometric、DAG-GNN、Ray Tune 等开源项目，感谢相关社区的贡献。
